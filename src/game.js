@@ -157,7 +157,7 @@ body.gscreen #game{display:block}
 .gchar{display:inline-block;width:16px;height:16px;border-radius:50%;background-image:url(${SPR.ch});background-size:800% 100%;flex:none}
 .gchar.face{background-size:800% 100%!important;background-image:url(${SPR.ch})!important}
 .grole{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;white-space:nowrap}
-.glineup{display:flex;gap:4px;margin-top:8px}.glineup.r{justify-content:flex-end}
+.glineup{display:flex;gap:3px;margin-top:8px;min-width:0}.gvs .glineup .gface{flex:0 1 30px;width:auto;height:auto;aspect-ratio:1;min-width:0}.glineup.r{justify-content:flex-end}
 .gst{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}.gst div{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap}.gst b{color:var(--text);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}.gst .gbar{height:5px}
 .gst b small{font-size:9px;margin-left:2px}.gst .up{color:#4ade80}.gst .dn{color:#ff7a7f}
 .glog{font-size:13px;line-height:1.7;color:var(--muted)}.glog b{color:var(--text)}
@@ -203,7 +203,8 @@ body.gmatch #gbot{display:flex}
 #gbot .alive>span{gap:2px;padding:3px 3px}#gbot .alive .grd{margin:0}.gleg{font-size:10px;color:var(--muted);text-align:center;flex:none;white-space:nowrap;overflow:hidden}
 .gcand{text-align:left;display:grid;gap:8px;padding:12px}.gcand .who{display:flex;align-items:center;gap:10px}.gcand .who>span:not(.gface){flex:1;min-width:0}.gcand b{font-size:16px}.gcand em{font-style:normal;font-size:11px;font-weight:800;margin-left:8px;color:var(--acc)}.gcand u{text-decoration:none;font-size:24px;font-weight:800;color:${MY_TEAMC};font-variant-numeric:tabular-nums}.gcand .gst{grid-template-columns:repeat(4,1fr)}.gcand .gst div{font-weight:600}
 .gboard{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:8px}.gboard i{aspect-ratio:1;border-radius:6px;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:12px;color:#fff}
-.gboard i.past{opacity:.22}.gboard i.now{outline:3px solid var(--acc);outline-offset:1px}.gboard i.match{color:#111}
+.gboard i.past{opacity:.18}.gboard i.now{outline:3px solid #fff;outline-offset:2px;transform:scale(1.18);box-shadow:0 0 12px 3px #fff9;z-index:1;animation:gnow 1.1s ease-in-out infinite}@keyframes gnow{50%{box-shadow:0 0 4px 1px #fff5}}
+.gptr{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:8px;height:28px;align-items:end}.gptr b{justify-self:center;text-align:center;font-size:10px;line-height:1.15;color:#fff;white-space:nowrap}.gptr+.gboard{margin-top:4px}.gboard i.match{color:#111}
 .gleg2{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:8px;font-size:10px;color:var(--muted)}.gleg2 span{display:flex;align-items:center;gap:3px}.gleg2 i{width:13px;height:13px;border-radius:3px;display:grid;place-items:center;font-style:normal;font-size:9px;font-weight:800;color:#fff}
 .gcardbtn{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;align-items:center;padding:10px 8px}.gcardbtn u{grid-row:span 3;text-decoration:none;font-size:32px;font-weight:800;color:var(--acc);width:30px;text-align:center}
 .gcardbtn b{font-size:14px}.gcardbtn small{margin:0}.gcardbtn em{font-style:normal;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;color:#fff;justify-self:start}
@@ -249,8 +250,9 @@ drawFace=function(p,x,y,rr,gray){
   ctx.save(); ctx.font=`700 ${Math.max(7,Math.round(rr*.62))}px system-ui,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="top"; ctx.lineWidth=2.5; ctx.strokeStyle="rgba(0,0,0,.8)"; ctx.fillStyle=p.mine?"#bfe0ff":"#ffc9cc";
   const nm=(p.igl&&p.mine?"★":"")+p.name; if(p.igl&&p.mine) ctx.fillStyle=CALL_COL; ctx.strokeText(nm,x,y+rr+2); ctx.fillText(nm,x,y+rr+2); ctx.restore(); };
 function gameBoot(){
-  ACT_MIN=520; ACT_MAXZ=1.3; ACT_SLOW=0.6;
+  ACT_MIN=520; ACT_MAXZ=1.3; ACT_SLOW=0.6; S.size=13;
   gameDom(); sliceChars(); G=LS(GKEY);
+  if (QP.has("gdbg")) window.__dbg=code=>eval(code); // 検査用
   if (QP.has("gsim")) return gsim();
   if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0;
     for(let g=0;g<N;g++){ newGame("t"); G.players=G.draft.map(c=>pick(c)); delete G.draft; G.igl=null;
@@ -312,6 +314,7 @@ function hub(delta,msg){
       <div class="gcond ${condCls(G.cond)}" style="margin-top:6px">体調<span class="gbar"><i style="width:${G.cond}%"></i></span><span>${G.cond}</span></div>
       ${G.cond<70?`<p class="glog" style="margin-top:4px">体調が70を下回ると、試合で全員の動きが鈍ります。</p>`:""}</div>
     <div class="gcard"><h2>試合までの道のり${st.ko?"（負けたら敗退）":"（3戦中2勝で突破）"}</h2>
+      <div class="gptr">${G.pos<0?`<b style="grid-column:1/5;justify-self:start">▶ ここからスタート</b>`:`<b style="grid-column:${G.pos+1}">今ここ<br>▼</b>`}</div>
       <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div>
       <div class="gleg2">${["plus","cond","minus","event","sp"].map(t=>`<span><i style="background:${SQ[t].c}">${SQ[t].i}</i>${SQ[t].n}</span>`).join("")}</div></div>
     ${msg?`<div class="gcard glog">${msg}</div>`:""}

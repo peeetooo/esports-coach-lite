@@ -50,12 +50,12 @@ function genAttack(m,id){
     const slots=[{role:"duelist",k:[],u:[]},{role:"initiator",k:[],u:[]},{role:"controller",k:[],u:[]},{role:"flex",k:[],u:[]},{role:"sentinel",k:[],u:[]}];
     const [du,ini,con,fx,se]=slots;
     let E, notes=[];
-    const stageOf={du:L0.stage,ini:off(L0.stage,8,8),con:off(L0.stage,-10,12),fx:L1.stage};
+    const stageOf={du:L0.stage,ini:off(L0.stage,20,16),con:off(L0.stage,-22,18),fx:L1.stage};
     if (kind==="rush"){
       const arr=Math.max(tt(spawn,stageOf.du),tt(spawn,stageOf.fx),tt(spawn,stageOf.con));
       E=Math.max(8,Math.ceil(arr+1.5));
       du.k.push([0,...K3(stageOf.du)]); ini.k.push([0,...K3(stageOf.ini)]); con.k.push([0,...K3(stageOf.con)]); fx.k.push([0,...K3(stageOf.fx)]);
-      const sp=midP||L0.via; se.k.push([0,...K3(off(L0.via,6,10))]);
+      const sp=midP||L0.via; se.k.push([0,...K3(off(L0.via,16,22))]);
       notes.push([0,`全員で${L0.name}${L1!==L0?`と${L1.name}`:""}へ。止まらずに走る`]);
     } else {
       // デフォルト：散って情報を取る→寄せる→エグゼ
@@ -79,9 +79,9 @@ function genAttack(m,id){
     smk.forEach((s,i)=>con.u.push({t:E-2+i*0.5,type:"smoke",x:s[0],y:s[1]}));
     ini.u.push({t:E-3,type:"recon",x:site.x,y:site.y}); ini.u.push({t:E,type:"flash",x:L0.entry.x,y:L0.entry.y});
     fx.u.push({t:E-0.5,type:"stun",x:site.x,y:site.y});
-    du.k.push([E,...K3(L0.entry)],[E+2,...K3(off(site,6,-6))]);
-    ini.k.push([E+1.5,...K3(L0.entry)],[E+4,...K3(off(site,-10,8))]);
-    fx.k.push([E,...K3(L1.entry)],[E+3,...K3(off(site,10,10))]);
+    du.k.push([E,...K3(L0.entry)],[E+2,...K3(off(site,14,-14))]);
+    ini.k.push([E+1.5,...K3(L0.entry)],[E+4,...K3(off(site,-22,14))]);
+    fx.k.push([E,...K3(L1.entry)],[E+3,...K3(off(site,20,22))]);
     con.k.push([E+3,...K3(L0.entry)]);
     if (kind==="rush") se.k.push([E+4,...K3(L0.stage)]);
     const P=Math.round(E+2+tt(L0.entry,site)+3);
@@ -102,7 +102,7 @@ function genAttack(m,id){
 function genDefense(m,id){
   const sites=Object.keys(m.sites), posts={}, srcs=(m.src||[]).map(k=>SRC[k]);
   for (const S0 of sites){ const L=m.lanes[S0].map(l=>laneInfo(m,S0,l)); const site=PT(m.sites[S0]);
-    posts[S0+"1"]=L[0].hold; posts[S0+"2"]=L[1]?L[1].hold:off(site,-12,-14); posts[S0+"3"]=off(site,10,-16); }
+    posts[S0+"1"]=L[0].hold; posts[S0+"2"]=L[1]?L[1].hold:off(site,-24,-22); posts[S0+"3"]=off(site,22,-26); }
   const mid=m.midDef?PT(m.midDef):PT(m.defSpawn); posts.M1={x:Math.round(mid.x),y:Math.round(mid.y)};
   const ds=(area)=>(m.defSmokes[area]||m.defSmokes[sites[0]]||[])[0];
   const trapAt=S0=>{const L=laneInfo(m,S0,m.lanes[S0][0]); return L.entry;};
@@ -139,8 +139,8 @@ function useMap(id){
     SCEN_ATK=HAVEN_SCEN; return;
   }
   ATK_ZONE=m.atkZone; ATK_ZONES=m.atkZones||null; CALLOUTS=m.callouts;
-  SPAWN_ATK=spread(m.atkSpawn,[[-30,-12],[-10,6],[12,-12],[32,6],[0,22]]);
-  SPAWN_DEF=spread(m.defSpawn,[[-30,0],[-15,8],[0,0],[15,8],[30,0]]);
+  SPAWN_ATK=spread(m.atkSpawn,[[-56,-8],[-28,10],[0,-8],[28,10],[56,-8]]);
+  SPAWN_DEF=spread(m.defSpawn,[[-28,0],[0,12],[28,0],[56,12],[84,0]]);
   SITE_POS={}; RETAKE_STAGE={}; RETAKE_INTO={}; RETAKE_SMOKE={};
   const dsp=PT(m.defSpawn), sites=Object.keys(m.sites);
   for (const S0 of sites){

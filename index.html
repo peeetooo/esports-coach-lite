@@ -1028,12 +1028,12 @@ function genAttack(m,id){
     const slots=[{role:"duelist",k:[],u:[]},{role:"initiator",k:[],u:[]},{role:"controller",k:[],u:[]},{role:"flex",k:[],u:[]},{role:"sentinel",k:[],u:[]}];
     const [du,ini,con,fx,se]=slots;
     let E, notes=[];
-    const stageOf={du:L0.stage,ini:off(L0.stage,8,8),con:off(L0.stage,-10,12),fx:L1.stage};
+    const stageOf={du:L0.stage,ini:off(L0.stage,20,16),con:off(L0.stage,-22,18),fx:L1.stage};
     if (kind==="rush"){
       const arr=Math.max(tt(spawn,stageOf.du),tt(spawn,stageOf.fx),tt(spawn,stageOf.con));
       E=Math.max(8,Math.ceil(arr+1.5));
       du.k.push([0,...K3(stageOf.du)]); ini.k.push([0,...K3(stageOf.ini)]); con.k.push([0,...K3(stageOf.con)]); fx.k.push([0,...K3(stageOf.fx)]);
-      const sp=midP||L0.via; se.k.push([0,...K3(off(L0.via,6,10))]);
+      const sp=midP||L0.via; se.k.push([0,...K3(off(L0.via,16,22))]);
       notes.push([0,`全員で${L0.name}${L1!==L0?`と${L1.name}`:""}へ。止まらずに走る`]);
     } else {
       // デフォルト：散って情報を取る→寄せる→エグゼ
@@ -1057,9 +1057,9 @@ function genAttack(m,id){
     smk.forEach((s,i)=>con.u.push({t:E-2+i*0.5,type:"smoke",x:s[0],y:s[1]}));
     ini.u.push({t:E-3,type:"recon",x:site.x,y:site.y}); ini.u.push({t:E,type:"flash",x:L0.entry.x,y:L0.entry.y});
     fx.u.push({t:E-0.5,type:"stun",x:site.x,y:site.y});
-    du.k.push([E,...K3(L0.entry)],[E+2,...K3(off(site,6,-6))]);
-    ini.k.push([E+1.5,...K3(L0.entry)],[E+4,...K3(off(site,-10,8))]);
-    fx.k.push([E,...K3(L1.entry)],[E+3,...K3(off(site,10,10))]);
+    du.k.push([E,...K3(L0.entry)],[E+2,...K3(off(site,14,-14))]);
+    ini.k.push([E+1.5,...K3(L0.entry)],[E+4,...K3(off(site,-22,14))]);
+    fx.k.push([E,...K3(L1.entry)],[E+3,...K3(off(site,20,22))]);
     con.k.push([E+3,...K3(L0.entry)]);
     if (kind==="rush") se.k.push([E+4,...K3(L0.stage)]);
     const P=Math.round(E+2+tt(L0.entry,site)+3);
@@ -1080,7 +1080,7 @@ function genAttack(m,id){
 function genDefense(m,id){
   const sites=Object.keys(m.sites), posts={}, srcs=(m.src||[]).map(k=>SRC[k]);
   for (const S0 of sites){ const L=m.lanes[S0].map(l=>laneInfo(m,S0,l)); const site=PT(m.sites[S0]);
-    posts[S0+"1"]=L[0].hold; posts[S0+"2"]=L[1]?L[1].hold:off(site,-12,-14); posts[S0+"3"]=off(site,10,-16); }
+    posts[S0+"1"]=L[0].hold; posts[S0+"2"]=L[1]?L[1].hold:off(site,-24,-22); posts[S0+"3"]=off(site,22,-26); }
   const mid=m.midDef?PT(m.midDef):PT(m.defSpawn); posts.M1={x:Math.round(mid.x),y:Math.round(mid.y)};
   const ds=(area)=>(m.defSmokes[area]||m.defSmokes[sites[0]]||[])[0];
   const trapAt=S0=>{const L=laneInfo(m,S0,m.lanes[S0][0]); return L.entry;};
@@ -1117,8 +1117,8 @@ function useMap(id){
     SCEN_ATK=HAVEN_SCEN; return;
   }
   ATK_ZONE=m.atkZone; ATK_ZONES=m.atkZones||null; CALLOUTS=m.callouts;
-  SPAWN_ATK=spread(m.atkSpawn,[[-30,-12],[-10,6],[12,-12],[32,6],[0,22]]);
-  SPAWN_DEF=spread(m.defSpawn,[[-30,0],[-15,8],[0,0],[15,8],[30,0]]);
+  SPAWN_ATK=spread(m.atkSpawn,[[-56,-8],[-28,10],[0,-8],[28,10],[56,-8]]);
+  SPAWN_DEF=spread(m.defSpawn,[[-28,0],[0,12],[28,0],[56,12],[84,0]]);
   SITE_POS={}; RETAKE_STAGE={}; RETAKE_INTO={}; RETAKE_SMOKE={};
   const dsp=PT(m.defSpawn), sites=Object.keys(m.sites);
   for (const S0 of sites){
@@ -1702,6 +1702,10 @@ function draw(){
     ctx.strokeStyle=hexA(TEAMC[p.team],.45); ctx.lineWidth=2*px; ctx.beginPath();
     let lq=null; for(let k=0;k<=10;k++){ const q=posAt(p,Math.max(T0(),S.t-2.5+k*0.25)); (k&&Math.hypot(q.x-lq.x,q.y-lq.y)<40)?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y); lq=q;} ctx.stroke(); }
   const rad=S.size*Math.sqrt(baseView.s/view.s);
+  if (typeof GM!=="undefined"&&GM){ // 見た目だけ：同じ場所に重なった選手を少し離して描く（実際の位置と撃ち合いの計算は変えない）
+    const al=r.players.filter(p=>!isDead(p,t)&&P[p.id]), mn=rad*1.55; for(const p of al) P[p.id]={...P[p.id]};
+    for(let it=0;it<4;it++) for(let i=0;i<al.length;i++) for(let j=i+1;j<al.length;j++){ const a=P[al[i].id], b=P[al[j].id]; let dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy); if(d>=mn) continue;
+      if(d<0.01){ const an=(i*2.4+j)*1.3; dx=Math.cos(an); dy=Math.sin(an); d=1; } const k=(mn-d)/2/d; a.x-=dx*k; a.y-=dy*k; b.x+=dx*k; b.y+=dy*k; } }
   if (S.opt.face) for (const p of r.players){ if(isDead(p,t)||(vis&&!vis.has(p.id))) continue; drawFacing(p,P[p.id],t,rad,px); }
   for (const p of r.players){
     let q=P[p.id];
@@ -5549,7 +5553,7 @@ body.gscreen #game{display:block}
 .gchar{display:inline-block;width:16px;height:16px;border-radius:50%;background-image:url(${SPR.ch});background-size:800% 100%;flex:none}
 .gchar.face{background-size:800% 100%!important;background-image:url(${SPR.ch})!important}
 .grole{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;white-space:nowrap}
-.glineup{display:flex;gap:4px;margin-top:8px}.glineup.r{justify-content:flex-end}
+.glineup{display:flex;gap:3px;margin-top:8px;min-width:0}.gvs .glineup .gface{flex:0 1 30px;width:auto;height:auto;aspect-ratio:1;min-width:0}.glineup.r{justify-content:flex-end}
 .gst{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}.gst div{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap}.gst b{color:var(--text);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}.gst .gbar{height:5px}
 .gst b small{font-size:9px;margin-left:2px}.gst .up{color:#4ade80}.gst .dn{color:#ff7a7f}
 .glog{font-size:13px;line-height:1.7;color:var(--muted)}.glog b{color:var(--text)}
@@ -5595,7 +5599,8 @@ body.gmatch #gbot{display:flex}
 #gbot .alive>span{gap:2px;padding:3px 3px}#gbot .alive .grd{margin:0}.gleg{font-size:10px;color:var(--muted);text-align:center;flex:none;white-space:nowrap;overflow:hidden}
 .gcand{text-align:left;display:grid;gap:8px;padding:12px}.gcand .who{display:flex;align-items:center;gap:10px}.gcand .who>span:not(.gface){flex:1;min-width:0}.gcand b{font-size:16px}.gcand em{font-style:normal;font-size:11px;font-weight:800;margin-left:8px;color:var(--acc)}.gcand u{text-decoration:none;font-size:24px;font-weight:800;color:${MY_TEAMC};font-variant-numeric:tabular-nums}.gcand .gst{grid-template-columns:repeat(4,1fr)}.gcand .gst div{font-weight:600}
 .gboard{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:8px}.gboard i{aspect-ratio:1;border-radius:6px;display:grid;place-items:center;font-style:normal;font-weight:800;font-size:12px;color:#fff}
-.gboard i.past{opacity:.22}.gboard i.now{outline:3px solid var(--acc);outline-offset:1px}.gboard i.match{color:#111}
+.gboard i.past{opacity:.18}.gboard i.now{outline:3px solid #fff;outline-offset:2px;transform:scale(1.18);box-shadow:0 0 12px 3px #fff9;z-index:1;animation:gnow 1.1s ease-in-out infinite}@keyframes gnow{50%{box-shadow:0 0 4px 1px #fff5}}
+.gptr{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:8px;height:28px;align-items:end}.gptr b{justify-self:center;text-align:center;font-size:10px;line-height:1.15;color:#fff;white-space:nowrap}.gptr+.gboard{margin-top:4px}.gboard i.match{color:#111}
 .gleg2{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:8px;font-size:10px;color:var(--muted)}.gleg2 span{display:flex;align-items:center;gap:3px}.gleg2 i{width:13px;height:13px;border-radius:3px;display:grid;place-items:center;font-style:normal;font-size:9px;font-weight:800;color:#fff}
 .gcardbtn{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;align-items:center;padding:10px 8px}.gcardbtn u{grid-row:span 3;text-decoration:none;font-size:32px;font-weight:800;color:var(--acc);width:30px;text-align:center}
 .gcardbtn b{font-size:14px}.gcardbtn small{margin:0}.gcardbtn em{font-style:normal;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;color:#fff;justify-self:start}
@@ -5641,8 +5646,9 @@ drawFace=function(p,x,y,rr,gray){
   ctx.save(); ctx.font=`700 ${Math.max(7,Math.round(rr*.62))}px system-ui,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="top"; ctx.lineWidth=2.5; ctx.strokeStyle="rgba(0,0,0,.8)"; ctx.fillStyle=p.mine?"#bfe0ff":"#ffc9cc";
   const nm=(p.igl&&p.mine?"★":"")+p.name; if(p.igl&&p.mine) ctx.fillStyle=CALL_COL; ctx.strokeText(nm,x,y+rr+2); ctx.fillText(nm,x,y+rr+2); ctx.restore(); };
 function gameBoot(){
-  ACT_MIN=520; ACT_MAXZ=1.3; ACT_SLOW=0.6;
+  ACT_MIN=520; ACT_MAXZ=1.3; ACT_SLOW=0.6; S.size=13;
   gameDom(); sliceChars(); G=LS(GKEY);
+  if (QP.has("gdbg")) window.__dbg=code=>eval(code); // 検査用
   if (QP.has("gsim")) return gsim();
   if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0;
     for(let g=0;g<N;g++){ newGame("t"); G.players=G.draft.map(c=>pick(c)); delete G.draft; G.igl=null;
@@ -5704,6 +5710,7 @@ function hub(delta,msg){
       <div class="gcond ${condCls(G.cond)}" style="margin-top:6px">体調<span class="gbar"><i style="width:${G.cond}%"></i></span><span>${G.cond}</span></div>
       ${G.cond<70?`<p class="glog" style="margin-top:4px">体調が70を下回ると、試合で全員の動きが鈍ります。</p>`:""}</div>
     <div class="gcard"><h2>試合までの道のり${st.ko?"（負けたら敗退）":"（3戦中2勝で突破）"}</h2>
+      <div class="gptr">${G.pos<0?`<b style="grid-column:1/5;justify-self:start">▶ ここからスタート</b>`:`<b style="grid-column:${G.pos+1}">今ここ<br>▼</b>`}</div>
       <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div>
       <div class="gleg2">${["plus","cond","minus","event","sp"].map(t=>`<span><i style="background:${SQ[t].c}">${SQ[t].i}</i>${SQ[t].n}</span>`).join("")}</div></div>
     ${msg?`<div class="gcard glog">${msg}</div>`:""}

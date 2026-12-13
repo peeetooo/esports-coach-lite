@@ -480,6 +480,10 @@ function draw(){
     ctx.strokeStyle=hexA(TEAMC[p.team],.45); ctx.lineWidth=2*px; ctx.beginPath();
     let lq=null; for(let k=0;k<=10;k++){ const q=posAt(p,Math.max(T0(),S.t-2.5+k*0.25)); (k&&Math.hypot(q.x-lq.x,q.y-lq.y)<40)?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y); lq=q;} ctx.stroke(); }
   const rad=S.size*Math.sqrt(baseView.s/view.s);
+  if (typeof GM!=="undefined"&&GM){ // 見た目だけ：同じ場所に重なった選手を少し離して描く（実際の位置と撃ち合いの計算は変えない）
+    const al=r.players.filter(p=>!isDead(p,t)&&P[p.id]), mn=rad*1.55; for(const p of al) P[p.id]={...P[p.id]};
+    for(let it=0;it<4;it++) for(let i=0;i<al.length;i++) for(let j=i+1;j<al.length;j++){ const a=P[al[i].id], b=P[al[j].id]; let dx=b.x-a.x, dy=b.y-a.y, d=Math.hypot(dx,dy); if(d>=mn) continue;
+      if(d<0.01){ const an=(i*2.4+j)*1.3; dx=Math.cos(an); dy=Math.sin(an); d=1; } const k=(mn-d)/2/d; a.x-=dx*k; a.y-=dy*k; b.x+=dx*k; b.y+=dy*k; } }
   if (S.opt.face) for (const p of r.players){ if(isDead(p,t)||(vis&&!vis.has(p.id))) continue; drawFacing(p,P[p.id],t,rad,px); }
   for (const p of r.players){
     let q=P[p.id];
