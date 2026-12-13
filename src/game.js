@@ -45,14 +45,35 @@ const gsave=()=>LS(GKEY,G);
 const rating=p=>0.4*p.aim+0.25*p.sense+0.2*p.skill+0.15*p.mental;
 const avgOf=ps=>Math.round(ps.reduce((s,p)=>s+rating(p),0)/ps.length);
 
+// ---- はじめの選手獲得：ロールごとに候補3人から1人を選ぶ ----
+// タイプで能力の偏りが変わる。総合力はどれも近くなるようにしてあり、どこを伸ばしたチームにするかの選択になる
+const PTYPES=[{n:"エイム型",d:"撃ち合いに強い。判断と精神面は粗い",m:{aim:10,sense:-3,mental:-3}},
+  {n:"頭脳派",d:"読みが鋭くIGL向き。撃ち合いは控えめ",m:{sense:12,aim:-3}},
+  {n:"スキル職人",d:"スキルの使い方がうまい",m:{skill:14,aim:-3}},
+  {n:"鉄のメンタル",d:"不利な場面でも崩れない",m:{mental:16,aim:-2}},
+  {n:"バランス型",d:"穴がなく安定している",m:{aim:2,sense:2,skill:2,mental:2}}];
 function newGame(teamName){
-  const names=NAME_POOL.slice().sort(()=>Math.random()-0.5).slice(0,5), usedF=new Set();
+  const names=NAME_POOL.slice().sort(()=>Math.random()-0.5), usedF=new Set(); let ni=0;
   const faceFor=ag=>{ let i; do{ i=CHAR_OF[ag]*8+rnd(0,7); }while(usedF.has(i)); usedF.add(i); return {s:2,i}; };
   const bonus={blitz:{aim:8},echo:{sense:8},haze:{skill:8},volt:{aim:4,skill:4},lock:{mental:8}};
   const chs=pickChars(()=>Math.random());
-  G={v:1,team:teamName||"マイチーム",players:AGK.map((ag,i)=>{ const p={ag,name:names[i],face:faceFor(ag),ch:chs[ag]}; for(const [k] of STATS) p[k]=34+rnd(-3,3)+(bonus[ag][k]||0); return p; }),
-     cond:80,stage:0,mi:0,rec:[],pl:2,retry:1,phase:"hub",hist:[]};
+  const cands=AGK.map(ag=>PTYPES.slice().sort(()=>Math.random()-0.5).slice(0,3).map(ty=>{ const p={ag,name:names[ni++],face:faceFor(ag),ch:chs[ag],type:ty.n}; for(const [k] of STATS) p[k]=33+rnd(-3,3)+(bonus[ag][k]||0)+(ty.m[k]||0); return p; }));
+  G={v:1,team:teamName||"マイチーム",players:[],draft:cands,cond:80,stage:0,mi:0,rec:[],pl:2,retry:1,phase:"draft",hist:[]};
   gsave();
+}
+function draftScreen(){
+  const n=G.players.length;
+  if (n>=5||!G.draft){ delete G.draft; G.igl=null; iglIdx(); return hub(null,`5人がそろいました。IGLは立ち回りがいちばん高い <b>${esc(G.players[G.igl].name)}</b> に任せています。下の「IGLを変える」で変更できます。`); }
+  G.phase="draft"; gsave(); const ag=AGK[n], same=AGK.slice(0,n).filter(a=>ROLE_JA[a]===ROLE_JA[ag]).length;
+  screen(`<div class="gtop"><b>選手の獲得</b><span>${n+1} / 5人目</span></div>
+    <div class="gcard"><p>${roleChip(ag)}　${ROLE_JA[ag]}${same?"（2人目）":""}を1人選んでください。</p>
+      <p class="glog" style="margin-top:4px">総合力は近いので、どの能力を伸ばしたチームにするかで選びます。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
+      ${n?`<div class="glineup" style="margin-top:8px">${G.players.map(p=>faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")).join("")}</div>`:""}</div>
+    ${G.draft[n].map((p,i)=>{ const ty=PTYPES.find(t=>t.n===p.type); return `<button class="gbtn gcand" data-i="${i}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]])}<span><b>${esc(p.name)}</b><em>${p.type}</em><small>${ty?ty.d:""}</small></span><u>${Math.round(rating(p))}</u></span>
+      <span class="gst">${STATS.map(([k,ja])=>`<div>${ja}<b>${p[k]}</b></div>`).join("")}</span></button>`; }).join("")}
+    <div style="flex:1"></div><button class="gbtn sm" id="gTitle" style="background:none;border:none;color:var(--muted)">タイトルへ戻る</button>`);
+  $("gTitle").onclick=titleScreen;
+  document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const p=G.draft[n][+b.dataset.i]; G.players.push(p); gsave(); draftScreen(); });
 }
 function oppTeam(stage,mi){ const o=STAGES[stage].opp[mi], chs=pickChars(k=>h01(o.n+"ch"+k));
   return {name:o.n,p:o.p,igl:(hashStr(o.n+"igl")>>>4)%5,players:AGK.map((ag,i)=>{ const h=k=>Math.round((h01(o.n+ag+k)-0.5)*10); return {ag,ch:chs[ag],name:OPP_NAMES[(hashStr(o.n)+i*3)%OPP_NAMES.length],face:{s:1,i:(hashStr(o.n)+i*7)%32},aim:o.p+h("a"),sense:o.p+h("s"),skill:o.p+h("k"),mental:o.p+h("m")}; })}; }
@@ -177,6 +198,7 @@ body.gmatch #gbot{display:flex}
 .gcenter{text-align:center}
 .grd{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;font-style:normal;font-size:9px;font-weight:800;color:#fff;flex:none;margin-right:2px;vertical-align:middle}
 #gbot .alive>span{gap:2px;padding:3px 3px}#gbot .alive .grd{margin:0}.gleg{font-size:10px;color:var(--muted);text-align:center;flex:none;white-space:nowrap;overflow:hidden}
+.gcand{text-align:left;display:grid;gap:8px;padding:12px}.gcand .who{display:flex;align-items:center;gap:10px}.gcand .who>span:not(.gface){flex:1;min-width:0}.gcand b{font-size:16px}.gcand em{font-style:normal;font-size:11px;font-weight:800;margin-left:8px;color:var(--acc)}.gcand u{text-decoration:none;font-size:24px;font-weight:800;color:${MY_TEAMC};font-variant-numeric:tabular-nums}.gcand .gst{grid-template-columns:repeat(4,1fr)}.gcand .gst div{font-weight:600}
 #gcalls{position:absolute;left:4px;right:4px;bottom:3px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
 .gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.82);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:2px 10px 2px 4px;font-size:12px;font-weight:700;line-height:1.25;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
 .gcall .gface{width:22px;height:22px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
@@ -226,14 +248,14 @@ function gameBoot(){
 function titleScreen(){
   const cont=G&&G.phase!=="over"&&G.phase!=="clear";
   screen(`<div style="flex:1"></div><h2>eスポーツ育成シミュレーション</h2><h1>コーチ・トゥ・ワールド<br><span style="font-size:14px;color:var(--muted);font-weight:600">（仮タイトル）</span></h1>
-    <p style="color:var(--muted)">弱小チームのコーチになり、選手5人を育てて世界大会の優勝を目指します。練習を選び、試合を見守り、要所で作戦を指示してください。1プレイ20〜30分です。</p>
+    <p style="color:var(--muted)">弱小チームのコーチになり、選手5人を選んで育て、世界大会の優勝を目指します。練習を選び、試合を見守り、要所で作戦を指示してください。1プレイ20〜30分です。</p>
     <div style="flex:1"></div>
     ${cont?`<button class="gbtn pri" id="gCont">つづきから<small>${esc(G.team)}・${STAGES[G.stage].name}</small></button>`:""}
     <div class="gcard"><h2>チーム名</h2><input type="text" id="gName" maxlength="12" value="${esc(cont?"":(G&&G.team)||"")}" placeholder="例：トウキョウ・ライジング" style="margin-top:6px"></div>
     <button class="gbtn ${cont?"":"pri"}" id="gNew">はじめから</button>`);
-  if (cont) $("gCont").onclick=()=>hub();
-  $("gNew").onclick=()=>{ const go=()=>{ newGame(($("gName").value||"").trim()); closeModal(); hub(); };
-    if (cont) { modal(`<h3>はじめから遊びますか？</h3><p>今の進行状況は消えます。</p><div class="grow2"><button class="gbtn" id="mNo">やめる</button><button class="gbtn pri" id="mYes">はじめから</button></div>`); const nm=($("gName").value||"").trim(); $("mNo").onclick=closeModal; $("mYes").onclick=()=>{ newGame(nm); closeModal(); hub(); }; }
+  if (cont) $("gCont").onclick=()=>G.phase==="draft"?draftScreen():hub();
+  $("gNew").onclick=()=>{ const go=()=>{ newGame(($("gName").value||"").trim()); closeModal(); draftScreen(); };
+    if (cont) { modal(`<h3>はじめから遊びますか？</h3><p>今の進行状況は消えます。</p><div class="grow2"><button class="gbtn" id="mNo">やめる</button><button class="gbtn pri" id="mYes">はじめから</button></div>`); const nm=($("gName").value||"").trim(); $("mNo").onclick=closeModal; $("mYes").onclick=()=>{ newGame(nm); closeModal(); draftScreen(); }; }
     else go(); };
 }
 
