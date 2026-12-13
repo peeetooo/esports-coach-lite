@@ -1,0 +1,14 @@
+import os
+d=os.path.dirname(os.path.abspath(__file__))+'/'
+out=os.path.join(d,'..','index.html')
+head=open(d+'head.html').read()
+FILES=['map.js','agents.js','macros.js','maps.js','app.js','skills.js','human.js','weapons.js','stance.js','brain.js','macromode.js','ui.js','intro.js','match.js','actioncam.js','flip.js','tour.js','cutin.js','dbgview.js','game.js']
+parts=[open(d+f).read() for f in FILES if os.path.exists(d+f)]
+js='\n'.join(parts)
+js=js.replace('__SHEET__','data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==')
+js=js.replace('__MAPIMG_arcade__','data:image/png;base64,'+open(d+'map_arcade.b64').read())
+import base64
+for k,f in [('__FACES1__','faces1.jpg'),('__FACES2__','faces2.jpg'),('__CHARS__','chars.jpg')]:
+    js=js.replace(k,'data:image/jpeg;base64,'+base64.b64encode(open(d+'../art/'+f,'rb').read()).decode())
+open(out,'w').write(head+'<script>\n{\n'+js+'\n}\n</script>\n</body>\n</html>\n')
+print('built',len(head)+len(js))

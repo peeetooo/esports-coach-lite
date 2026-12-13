@@ -1,0 +1,540 @@
+// ===== コーチゲーム本体：育成・大会の進行・試合の観戦と指示 =====
+// 試合はシミュレーター（brain.js / match.js）をそのまま使い、選手の能力値だけをここから渡す。
+const GKEY="coach-game-save-v1";
+const AGK=["blitz","echo","haze","volt","lock"];
+const ROLE_JA={blitz:"デュエリスト",echo:"イニシエーター",haze:"スモーク",volt:"イニシエーター",lock:"センチネル"};
+// キャラの絵（4ロール）と選手の顔写真。絵は art/ の画像を tools/crop_art.py で切り出したもの
+const SPR={f1:"__FACES1__",f2:"__FACES2__",ch:"__CHARS__"};
+// キャラは8人（ロールごとに2人）。ROLE_OF＝ロールの番号（0デュエリスト 1イニシエーター 2センチネル 3スモーク）、MY_CH / OP_CH＝自分と相手が使うキャラの番号
+const CHAR_OF={blitz:0,echo:1,volt:1,lock:2,haze:3}, ROLE_COL=["#e11b36","#279b4d","#7a3ad6","#2a62c8"];
+// 実際のゲームと同じく、両チームで同じキャラが出てもよい。同じロールが2人いる時（イニシエーター）は2人で別のキャラを使う
+const MY_CH={blitz:0,echo:1,volt:5,lock:2,haze:3};
+function pickChars(r01){ const o={}; for(const ag of ["blitz","lock","haze"]) o[ag]=CHAR_OF[ag]+(r01(ag)<0.5?0:4); const f=r01("ini")<0.5; o.echo=f?1:5; o.volt=f?5:1; return o; }
+const CH_IMG=new Image();
+const faceTok=(f,ring,cls="")=>`<span class="gface ${f.s===1?"gf1":"gf2"} ${cls}" style="background-position:${(f.i%8)/7*100}% ${Math.floor(f.i/8)/3*100}%;border-color:${ring}"></span>`;
+const charTok=(ch,cls="",extra="")=>`<span class="gchar ${cls}" style="background-position:${ch/7*100}% 0;${extra}"></span>`;
+const roleChip=ag=>`<span class="grole" style="background:${ROLE_COL[CHAR_OF[ag]]}">${ROLE_JA[ag]}</span>`;
+// 試合のキルログに出す顔（キャラの絵）
+function gFace(p,dead){ return p.face?faceTok(p.face,TEAMC[p.team],"face"+(dead?" dead":"")):""; }
+const FACE_IMG={1:new Image(),2:new Image()};
+function sliceChars(){ for(const k of [1,2]){ FACE_IMG[k].onload=()=>{ try{ draw(); }catch(e){} }; FACE_IMG[k].src=k===1?SPR.f1:SPR.f2; } }
+const STATS=[["aim","エイム"],["sense","立ち回り"],["skill","スキル"],["mental","メンタル"]];
+const MY_COLORS=["#4aa8ff","#6fc3ff","#8fb7ff","#5ad1e6","#7c9cff"], OP_COLORS=["#ff5a5f","#ff8a5b","#ffb35a","#ff6fa8","#e86cff"];
+const MY_TEAMC="#3aa0ff", OP_TEAMC="#ff4d55", CALL_COL="#ffd24a";
+const NAME_POOL=["レン","ソラ","カイ","ユウ","ハル","リク","ナギ","トワ","シン","アオ","ジン","ミオ","ケイ","ルイ","セナ","タク","ヒロ","ノア"];
+const OPP_NAMES=["Zed","Kai","Rex","Fox","Neo","Ace","Jin","Leo","Max","Sky","Ion","Ray","Vex","Oz","Dio","Hex"];
+const STAGES=[
+  {name:"ジャパンカップ",sub:"国内大会",ko:false,opp:[{n:"渋谷ネオンズ",p:32},{n:"大阪サンダーリリー",p:37},{n:"札幌フロスト",p:43}]},
+  {name:"アジア選手権",sub:"アジア大会",ko:false,opp:[{n:"ソウル・ヴォルテックス",p:46},{n:"上海ドラゴンフライ",p:50},{n:"バンコク・サイアムスター",p:55}]},
+  {name:"ワールドファイナル",sub:"世界大会",ko:true,opp:[{n:"ベルリン・アイゼン",p:57},{n:"サンパウロ・フェニクス",p:61},{n:"LAスターダスト",p:65}]}
+];
+const KO_ROUND=["準々決勝","準決勝","決勝"];
+const QP=new URLSearchParams(location.search);
+// 能力値が撃ち合いに効く強さ（?gk= で検査用に変えられる）
+const GK=Object.assign({aimE:0.018,formVar:0.12,condLo:0.88},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
+
+let G=null;   // セーブされる進行状況
+let GM=null;  // 進行中の試合（セーブしない）
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const gsave=()=>LS(GKEY,G);
+// 総合力：試合の強さに効く重みで4つの能力をまとめた値（エイム4・立ち回り2.5・スキル2・メンタル1.5）
+const rating=p=>0.4*p.aim+0.25*p.sense+0.2*p.skill+0.15*p.mental;
+const avgOf=ps=>Math.round(ps.reduce((s,p)=>s+rating(p),0)/ps.length);
+
+function newGame(teamName){
+  const names=NAME_POOL.slice().sort(()=>Math.random()-0.5).slice(0,5), usedF=new Set();
+  const faceFor=ag=>{ let i; do{ i=CHAR_OF[ag]*8+rnd(0,7); }while(usedF.has(i)); usedF.add(i); return {s:2,i}; };
+  const bonus={blitz:{aim:8},echo:{sense:8},haze:{skill:8},volt:{aim:4,skill:4},lock:{mental:8}};
+  const chs=pickChars(()=>Math.random());
+  G={v:1,team:teamName||"マイチーム",players:AGK.map((ag,i)=>{ const p={ag,name:names[i],face:faceFor(ag),ch:chs[ag]}; for(const [k] of STATS) p[k]=34+rnd(-3,3)+(bonus[ag][k]||0); return p; }),
+     cond:80,stage:0,mi:0,rec:[],pl:2,retry:1,phase:"hub",hist:[]};
+  gsave();
+}
+function oppTeam(stage,mi){ const o=STAGES[stage].opp[mi], chs=pickChars(k=>h01(o.n+"ch"+k));
+  return {name:o.n,p:o.p,igl:(hashStr(o.n+"igl")>>>4)%5,players:AGK.map((ag,i)=>{ const h=k=>Math.round((h01(o.n+ag+k)-0.5)*10); return {ag,ch:chs[ag],name:OPP_NAMES[(hashStr(o.n)+i*3)%OPP_NAMES.length],face:{s:1,i:(hashStr(o.n)+i*7)%32},aim:o.p+h("a"),sense:o.p+h("s"),skill:o.p+h("k"),mental:o.p+h("m")}; })}; }
+
+// ---- 能力値 → シミュレーターの「選手の癖」 ----
+function gameTrait(p,r,b,f){
+  if (!GM||!r.mt) return null;
+  const T=p.team==="atk"?r.mt.atk:(r.mt.atk==="X"?"Y":"X"), O=T==="X"?"Y":"X", st=GM.st[T][p.ag]; if(!st) return null;
+  const oppSkill=Object.values(GM.st[O]).reduce((s,x)=>s+x.skill,0)/5;
+  const cond=T===GM.me?GM.cond:75, cm=GK.condLo+(1-GK.condLo)*Math.min(1,cond/70);
+  let form=1-GK.formVar*(1-st.mental/100)*h01(f+"form");
+  if (T===GM.me&&GM.boostN===r.mt.n) form*=1.04; // タイムアウト明けの1ラウンドは集中している
+  return { aim:Math.exp(GK.aimE*(rating(st)-50))*cm, form,
+           rx:clamp(0.85-0.006*st.sense,0.2,0.85), eager:st.sense<45&&h01(b+"eager")<0.4, hes:h01(f+"hes")*clamp(1-st.sense/120,0.2,1),
+           dk:clamp(0.8+0.004*oppSkill,0.7,1.3), men:st.mental/100 };
+}
+
+// ---- 作戦の指示をシミュレーターの作戦選びに反映 ----
+const catA=p=>/_rush_/.test(p.id)?"rush":/_fake_/.test(p.id)?"fake":"exec";
+const catD=p=>{ const m=p.id.match(/_d_stack_(\w+)$/); return m?m[1]:"std"; };
+const _mtPick=mtPick;
+mtPick=function(M,aT,dT,eA,eD){
+  let pk=_mtPick(M,aT,dT,eA,eD); if(!GM||M!==GM.M) return pk; const o=GM.orders;
+  // IGLの立ち回りが高いほど、相手の傾向を読んだ作戦を選びやすい（読みが無い時に、もう一度だけ考え直す）
+  [[aT,0,"ap"],[dT,1,"dp"]].forEach(([T,i,key])=>{ const st=GM.st[T][GM.igl[T]]; if(!st||pk.read[i]||!M.hist.length) return;
+    if (mtRng(M)<clamp((st.sense-30)/100,0,0.5)){ const q=_mtPick(M,aT,dT,eA,eD); if(q.read[i]){ pk[key]=q[key]; pk.read[i]=q.read[i]; } } });
+  const force=(want,cat,list,key,ri)=>{ if(cat(pk[key])===want) { pk.read[ri]=pk.read[ri]||"コーチの指示"; return; }
+    for(let i=0;i<8;i++){ const q=_mtPick(M,aT,dT,eA,eD); if(cat(q[key])===want){ pk[key]=q[key]; pk.read[ri]="コーチの指示"; return; } }
+    const c=list.filter(p=>cat(p)===want); if(c.length){ pk[key]=c[Math.floor(mtRng(M)*c.length)]; pk.read[ri]="コーチの指示"; } };
+  if (aT===GM.me&&o.atk) force(o.atk,catA,ATTACK_PLANS,"ap",0);
+  if (dT===GM.me&&o.def) force(o.def,catD,DEF_PLANS,"dp",1);
+  return pk;
+};
+const _mtBuyType=mtBuyType;
+mtBuyType=function(M,T,n){ const t=_mtBuyType(M,T,n); return GM&&M===GM.M&&T===GM.me&&GM.orders.buy==="bold"&&t==="eco"?"force":t; };
+const _mtBuild=mtBuild;
+mtBuild=function(M){ const r=_mtBuild(M); if(GM&&M===GM.M) decorate(r); return r; };
+function decorate(r){
+  const meSide=r.mt.atk===GM.me?"atk":"def";
+  for(const p of r.players){ const mine=p.team===meSide, i=AGK.indexOf(p.ag), src=(mine?GM.my:GM.op).players[i]; p.name=src.name; p.face=src.face; p.color=(mine?MY_COLORS:OP_COLORS)[i]; p.mine=mine; p.igl=p.ag===GM.igl[mine?GM.me:GM.O]; }
+  TEAMC[meSide]=MY_TEAMC; TEAMC[meSide==="atk"?"def":"atk"]=OP_TEAMC;
+  document.documentElement.style.setProperty("--atk",TEAMC.atk); document.documentElement.style.setProperty("--def",TEAMC.def);
+  if (GM.calmN===r.mt.n){ r.mt.mood={atk:0,def:0}; r.mt.run={atk:0,def:0}; } // タイムアウトで流れを切る
+  r.meSide=meSide;
+}
+
+// ---- シミュレーターの画面まわりで、ゲームでは使わないものを止める ----
+openIntro=function(){}; persist=function(){}; noteBadges=function(){};
+const _start=start; start=function(){ _start(); gameBoot(); };
+
+// ===== 画面 =====
+const GCSS=`
+#game{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 80% at 50% 0%,#18223a 0%,#0d0f13 60%);overflow:auto;-webkit-overflow-scrolling:touch;display:none}
+body.gscreen #game{display:block}
+#game .wrap{max-width:480px;margin:0 auto;padding:16px 14px calc(28px + env(safe-area-inset-bottom));min-height:100%;display:flex;flex-direction:column;gap:12px}
+#game h1{font-size:28px;line-height:1.25;margin:0;font-weight:800;letter-spacing:.02em}
+#game h2{font-size:13px;margin:0;color:var(--muted);font-weight:700;letter-spacing:.06em;text-transform:none}
+#game p{margin:0;line-height:1.6;font-size:14px}
+.gcard{background:#161a23;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.gbtn{white-space:normal;display:block;width:100%;padding:14px 16px;border-radius:12px;border:1px solid var(--line);background:#1d2330;color:var(--text);font-size:16px;font-weight:700;text-align:center;cursor:pointer;touch-action:manipulation}
+.gbtn.pri{background:var(--acc);color:#16130a;border-color:transparent}
+.gbtn.sm{padding:10px 12px;font-size:14px}
+.gbtn:disabled{opacity:.4}
+.gbtn small{display:block;font-weight:500;font-size:12px;opacity:.8;margin-top:3px;line-height:1.4}
+.grow2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.gtop{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.gtop b{font-size:18px}.gtop span{color:var(--muted);font-size:12px}
+.gdots{display:flex;gap:5px;margin-left:auto}.gdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);display:block}.gdots i.w{background:#4ade80;border-color:#4ade80}.gdots i.l{background:#ff5a5f;border-color:#ff5a5f}.gdots i.now{border-color:var(--acc)}
+.gvs{display:flex;align-items:center;gap:10px}.gvs>div{flex:1;min-width:0}.gvs .n{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gvs .pw{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}.gvs .r{text-align:right}.gvs u{text-decoration:none;color:var(--faint);font-weight:800}
+.gvs .me .pw{color:${MY_TEAMC}}.gvs .op .pw{color:${OP_TEAMC}}
+.gbar{height:8px;border-radius:999px;background:#0b0d11;overflow:hidden}.gbar i{display:block;height:100%;border-radius:999px;background:var(--acc)}
+.gcond{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700}.gcond .gbar{flex:1}.gcond .lo i{background:#ff5a5f}.gcond .mid i{background:#f5c14b}.gcond .hi i{background:#4ade80}
+.gpl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}.gpl:first-of-type{border-top:none;padding-top:2px}
+.gpl .who{display:flex;align-items:center;gap:8px;width:150px}.gpl .tok{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:13px;color:#0b0d11;flex:none}
+.gpl .nm{font-weight:800;font-size:14px;margin-bottom:3px}
+.gface{display:inline-block;width:46px;height:46px;border-radius:50%;border:2.5px solid #333;background-size:800% 400%;background-color:#e8eaee;flex:none}
+.gf1{background-image:url(${SPR.f1})}.gf2{background-image:url(${SPR.f2})}
+.gface.s{width:30px;height:30px;border-width:2px}.gface.m{width:38px;height:38px}
+.gchar{display:inline-block;width:16px;height:16px;border-radius:50%;background-image:url(${SPR.ch});background-size:800% 100%;flex:none}
+.gchar.face{background-size:800% 100%!important;background-image:url(${SPR.ch})!important}
+.grole{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;color:#fff;white-space:nowrap}
+.glineup{display:flex;gap:4px;margin-top:8px}.glineup.r{justify-content:flex-end}
+.gst{display:grid;grid-template-columns:1fr 1fr;gap:3px 12px}.gst div{display:flex;justify-content:space-between;align-items:baseline;gap:4px;font-size:11px;color:var(--muted);white-space:nowrap}.gst b{color:var(--text);font-size:13px;text-align:right;font-variant-numeric:tabular-nums}.gst .gbar{height:5px}
+.gst b small{font-size:9px;margin-left:2px}.gst .up{color:#4ade80}.gst .dn{color:#ff7a7f}
+.glog{font-size:13px;line-height:1.7;color:var(--muted)}.glog b{color:var(--text)}
+#gmodal{position:fixed;inset:0;z-index:80;background:#000a;display:none;align-items:flex-end;justify-content:center}
+#gmodal.open{display:flex}
+#gmodal>div{width:min(480px,100%);max-height:92dvh;overflow:auto;background:#161a23;border:1px solid var(--line);border-radius:18px 18px 0 0;padding:16px 14px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px}
+#gmodal h3{margin:0;font-size:18px}#gmodal p{margin:0;font-size:14px;line-height:1.6;color:var(--text)}#gmodal .muted{color:var(--muted);font-size:12px}
+.gseg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.gseg button{padding:10px 4px;border-radius:10px;border:1px solid var(--line);background:#1d2330;color:var(--text);font-size:13px;font-weight:700;line-height:1.3}.gseg button.on{background:var(--acc);color:#16130a;border-color:transparent}
+.gseg button small{display:block;font-size:10px;font-weight:500;opacity:.8}
+.gord h4{margin:6px 0 5px;font-size:12px;color:var(--muted);font-weight:700}
+.gtend{font-size:12px;line-height:1.7;color:var(--muted)}.gtend b{color:var(--text)}
+/* 試合画面：シミュレーターの地図だけを残し、上下にゲームの表示を置く */
+body.gmatch #app{display:block!important;width:auto!important;margin:0!important;border:none!important;height:100dvh;background:var(--bg)}
+body.gmatch header,body.gmatch aside,body.gmatch footer,body.gmatch #tabbar,body.gmatch #elapsed,body.gmatch #hint,body.gmatch #noteNow,body.gmatch #btnZoomReset,body.gmatch #toast,body.gmatch #intro,body.gmatch #tour,body.gmatch #mcard{display:none!important}
+body.gscreen #app{visibility:hidden}
+body.gmatch main{position:fixed!important;top:var(--ghud);left:max(0px,calc(50% - 240px))!important;right:auto!important;bottom:auto!important;width:min(100vw,480px);height:min(80vw,384px,calc(100dvh - var(--ghud) - 150px));padding:0!important}
+body.gmatch #map{pointer-events:none}
+body.gmatch #feed .gface.face{width:24px;height:24px;border-width:2.5px;background-size:800% 400%}body.gmatch #feed .gface.dead{filter:grayscale(.9) brightness(.8)}
+body.gmatch #result{top:auto;bottom:10px;font-size:14px}
+#ghud{position:fixed;top:0;left:max(0px,calc(50% - 240px));width:min(100vw,480px);height:var(--ghud);z-index:20;background:#11141b;border-bottom:1px solid var(--line);display:none;padding:6px 10px;box-sizing:border-box}
+body.gmatch #ghud{display:block}
+#ghud .sc{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
+#ghud .t{font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#ghud .t small{display:block;font-size:10px;font-weight:600;opacity:.75}
+#ghud .t.me{color:${MY_TEAMC}}#ghud .t.op{color:${OP_TEAMC};text-align:right}
+#ghud .n{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;display:flex;gap:8px;align-items:baseline}#ghud .n u{text-decoration:none;color:var(--faint);font-size:16px}#ghud .n .a{color:${MY_TEAMC}}#ghud .n .b{color:${OP_TEAMC}}
+#ghud .inf{display:flex;justify-content:center;gap:10px;font-size:11px;color:var(--muted);font-weight:600;margin-top:1px}
+#gbot{position:fixed;left:max(0px,calc(50% - 240px));width:min(100vw,480px);bottom:0;top:calc(var(--ghud) + min(80vw,384px,100dvh - var(--ghud) - 150px));z-index:20;background:#11141b;border-top:1px solid var(--line);display:none;flex-direction:column;box-sizing:border-box;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:6px}
+body.gmatch #gbot{display:flex}
+#gbot .btns{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:none}
+#gbot .btns button{white-space:nowrap;padding:10px 2px;border-radius:10px;border:1px solid var(--line);background:#1d2330;color:var(--text);font-size:12px;font-weight:700;line-height:1.2}
+#gbot .btns button.on{background:var(--acc);color:#16130a;border-color:transparent}#gbot .btns button:disabled{opacity:.4}
+#gbot .alive{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;flex:none}#gbot .alive>span{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:700;padding:3px 4px;border-radius:999px;background:#1d2330;white-space:nowrap;overflow:hidden}#gbot .alive .gface{width:20px;height:20px;border-width:2px}
+#gbot .alive>span.dead{opacity:.3;text-decoration:line-through}
+#gtick{flex:1;min-height:0;overflow:auto;font-size:12px;line-height:1.65;color:var(--muted)}
+#gtick div{display:flex;gap:6px;white-space:nowrap}#gtick b{color:var(--text);min-width:26px}#gtick .w{color:#4ade80}#gtick .l{color:#ff7a7f}#gtick i{font-style:normal;margin-left:auto;font-variant-numeric:tabular-nums;color:var(--text)}
+#gwait{position:absolute;inset:0;display:none;place-items:center;background:#0b0d11cc;z-index:6;font-weight:800;font-size:16px;text-align:center;line-height:1.6}
+#gwait.on{display:grid}#gwait small{display:block;color:var(--muted);font-size:12px;font-weight:600}
+.gres td,.gres th{padding:5px 6px;font-size:13px;text-align:center}.gres th{color:var(--muted);font-size:11px;font-weight:700}.gres td:first-child,.gres th:first-child{text-align:left}.gres{width:100%;border-collapse:collapse}.gres tr+tr td{border-top:1px solid var(--line)}
+.gbig{font-size:54px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1.1}.gbig u{text-decoration:none;color:var(--faint);font-size:32px;margin:0 10px}
+.gwin{color:#4ade80}.glose{color:#ff7a7f}
+.gcenter{text-align:center}
+#gcalls{position:absolute;left:6px;right:6px;bottom:6px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none}
+.gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.9);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:4px 12px 4px 5px;font-size:13px;font-weight:700;line-height:1.3;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
+.gcall .gface{width:26px;height:26px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
+.gcall.igl{background:linear-gradient(90deg,rgba(92,68,4,.96),rgba(38,30,8,.94));border-left-color:${CALL_COL};color:#fff0bd;font-size:14px;box-shadow:0 0 0 1px ${CALL_COL}88,0 4px 14px #0008;padding-top:6px;padding-bottom:6px}
+.gcall.igl b{color:${CALL_COL}}.gcall em{font-style:normal;font-size:9px;font-weight:800;background:${CALL_COL};color:#1a1403;border-radius:4px;padding:1px 4px;flex:none}
+.gigl{display:inline-block;margin-left:6px;font-size:9px;font-weight:800;background:${CALL_COL};color:#1a1403;border-radius:4px;padding:1px 5px;vertical-align:middle}
+@keyframes gcin{from{transform:translateX(-105%);opacity:0}to{transform:none;opacity:1}}
+#game input[type=text]{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0d11;color:var(--text);font-size:16px}
+`;
+function gameDom(){
+  const st=document.createElement("style"); st.textContent=GCSS; document.head.appendChild(st);
+  document.documentElement.style.setProperty("--ghud","64px");
+  const add=(id,html="")=>{ const e=document.createElement("div"); e.id=id; e.innerHTML=html; document.body.appendChild(e); return e; };
+  add("game",`<div class="wrap" id="gwrap"></div>`); add("gmodal",`<div id="gmbody"></div>`);
+  add("ghud"); add("gbot",`<div class="alive" id="galive"></div><div id="gtick"></div><div class="btns"><button id="gTO"></button><button id="gAll">全ラウンド見る</button><button id="gSpd"></button><button id="gSkip">結果まで飛ばす</button></div>`);
+  const w=document.createElement("div"); w.id="gwait"; $("main").appendChild(w);
+  $("gTO").onclick=()=>{ if(!GM||GM.to<=0||GM.pendTO||GM.M.over) return; GM.to--; GM.pendTO=true; hudBtns(); };
+  $("gAll").onclick=()=>{ GM.all=!GM.all; hudBtns(); };
+  $("gSpd").onclick=()=>{ GM.speed=GM.speed===1?2:GM.speed===2?4:1; S.speed=GM.speed; if(G){ G.spd=GM.speed; gsave(); } hudBtns(); };
+  $("gSkip").onclick=()=>{ if(!GM||GM.M.over) return; GM.skip=true; hudBtns(); if(S.playing){ S.playing=false; finishRound(); } };
+  const gc=document.createElement("div"); gc.id="gcalls"; $("main").appendChild(gc);
+  setInterval(hudTick,120);
+}
+const show=cls=>{ document.body.classList.remove("gscreen","gmatch"); document.body.classList.add(cls); };
+function screen(html){ show("gscreen"); $("gwrap").innerHTML=html; $("game").scrollTop=0; }
+function modal(html){ $("gmbody").innerHTML=html; $("gmodal").classList.add("open"); }
+function closeModal(){ $("gmodal").classList.remove("open"); }
+
+// 地図の上の選手：キャラの絵の下に選手名を出す
+const _drawFace=drawFace;
+drawFace=function(p,x,y,rr,gray){
+  const fi=p.face&&FACE_IMG[p.face.s];
+  if (fi&&fi.complete&&fi.naturalWidth){ ctx.save(); ctx.beginPath(); ctx.arc(x,y,rr,0,7); ctx.clip(); if(gray) ctx.filter="grayscale(1)"; ctx.drawImage(fi,(p.face.i%8)*96,Math.floor(p.face.i/8)*96,96,96,x-rr,y-rr,rr*2,rr*2); ctx.restore();
+    if(!gray){ ctx.save(); ctx.lineWidth=Math.max(2,rr*.2); ctx.strokeStyle=p.mine?MY_TEAMC:OP_TEAMC; ctx.beginPath(); ctx.arc(x,y,rr,0,7); ctx.stroke(); ctx.restore(); } } // 敵味方がひと目で分かるよう、太い色の輪で囲む
+  else _drawFace(p,x,y,rr,gray);
+  if (!GM||!p.name||gray) return;
+  ctx.save(); ctx.font=`700 ${Math.max(7,Math.round(rr*.62))}px system-ui,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="top"; ctx.lineWidth=2.5; ctx.strokeStyle="rgba(0,0,0,.8)"; ctx.fillStyle=p.mine?"#bfe0ff":"#ffc9cc";
+  const nm=(p.igl&&p.mine?"★":"")+p.name; if(p.igl&&p.mine) ctx.fillStyle=CALL_COL; ctx.strokeText(nm,x,y+rr+2); ctx.fillText(nm,x,y+rr+2); ctx.restore(); };
+function gameBoot(){
+  ACT_MIN=520; ACT_MAXZ=1.3; ACT_SLOW=0.6;
+  gameDom(); sliceChars(); G=LS(GKEY);
+  if (QP.has("gsim")) return gsim();
+  titleScreen();
+}
+function titleScreen(){
+  const cont=G&&G.phase!=="over"&&G.phase!=="clear";
+  screen(`<div style="flex:1"></div><h2>eスポーツ育成シミュレーション</h2><h1>コーチ・トゥ・ワールド<br><span style="font-size:14px;color:var(--muted);font-weight:600">（仮タイトル）</span></h1>
+    <p style="color:var(--muted)">弱小チームのコーチになり、選手5人を育てて世界大会の優勝を目指します。練習を選び、試合を見守り、要所で作戦を指示してください。1プレイ20〜30分です。</p>
+    <div style="flex:1"></div>
+    ${cont?`<button class="gbtn pri" id="gCont">つづきから<small>${esc(G.team)}・${STAGES[G.stage].name}</small></button>`:""}
+    <div class="gcard"><h2>チーム名</h2><input type="text" id="gName" maxlength="12" value="${esc(cont?"":(G&&G.team)||"")}" placeholder="例：トウキョウ・ライジング" style="margin-top:6px"></div>
+    <button class="gbtn ${cont?"":"pri"}" id="gNew">はじめから</button>`);
+  if (cont) $("gCont").onclick=()=>hub();
+  $("gNew").onclick=()=>{ const go=()=>{ newGame(($("gName").value||"").trim()); closeModal(); hub(); };
+    if (cont) { modal(`<h3>はじめから遊びますか？</h3><p>今の進行状況は消えます。</p><div class="grow2"><button class="gbtn" id="mNo">やめる</button><button class="gbtn pri" id="mYes">はじめから</button></div>`); const nm=($("gName").value||"").trim(); $("mNo").onclick=closeModal; $("mYes").onclick=()=>{ newGame(nm); closeModal(); hub(); }; }
+    else go(); };
+}
+
+// ---- 拠点（育成）----
+const condCls=c=>c<40?"lo":c<70?"mid":"hi";
+function playerRows(ps,delta){
+  return ps.map((p,i)=>`<div class="gpl"><div class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]])}<div><div class="nm">${esc(p.name)}${ps===G.players&&i===iglIdx()?`<span class="gigl">IGL</span>`:""}</div>${roleChip(p.ag)}</div></div>
+    <div class="gst">${STATS.map(([k,ja])=>{ const d=delta&&delta[i]&&delta[i][k]; return `<div>${ja}<b class="${d>0?"up":d<0?"dn":""}">${p[k]}${d?`<small>${d>0?"+":""}${d}</small>`:""}</b></div>`; }).join("")}</div></div>`).join("");
+}
+function hub(delta,msg){
+  G.phase="hub"; gsave();
+  const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), my=avgOf(G.players);
+  const dots=[0,1,2].map(i=>`<i class="${G.rec[i]==="w"?"w":G.rec[i]==="l"?"l":i===G.mi?"now":""}"></i>`).join("");
+  screen(`<div class="gtop"><b>${esc(G.team)}</b><span>${st.sub}「${st.name}」${st.ko?KO_ROUND[G.mi]:`第${G.mi+1}戦`}</span><span class="gdots">${dots}</span></div>
+    <div class="gcard"><h2>次の試合${st.ko?"（負けたら敗退）":"（3戦中2勝で突破）"}</h2>
+      <div class="gvs" style="margin-top:6px"><div class="me"><div class="n">${esc(G.team)}</div><div class="pw">${my}</div></div><u>VS</u><div class="op r"><div class="n">${esc(op.name)}</div><div class="pw">${op.p}</div></div></div>
+      <p class="glog" style="margin-top:2px">数字はチームの総合力です。</p></div>
+    <div class="gcard"><div class="gcond ${condCls(G.cond)}">コンディション<span class="gbar"><i style="width:${G.cond}%"></i></span><span>${G.cond}</span></div>
+      ${G.cond<70?`<p class="glog" style="margin-top:6px">70を下回ると、試合で全員の動きが鈍ります。</p>`:""}</div>
+    ${msg?`<div class="gcard glog">${msg}</div>`:""}
+    <div class="gcard">${playerRows(G.players,delta)}
+      <button class="gbtn sm" id="gIgl" style="margin-top:8px">IGLを変える<small>今は ${esc(G.players[iglIdx()].name)}。試合中に作戦を決めて声をかける役です</small></button></div>
+    ${G.pl>0?`<h2>練習を選ぶ（あと${G.pl}回）</h2>
+    <div class="grow2">
+      <button class="gbtn sm" data-pr="shoot">射撃練習<small>1人のエイムが大きく上がる。ほかの4人も少し</small></button>
+      <button class="gbtn sm" data-pr="tactic">戦術ミーティング<small>全員の立ち回りとスキルが上がる</small></button>
+      <button class="gbtn sm" data-pr="scrim">練習試合<small>全員の全能力が上がる。かなり疲れる</small></button>
+      <button class="gbtn sm" data-pr="rest">休養<small>コンディション回復。メンタルも上がる</small></button>
+    </div>`:`<button class="gbtn pri" id="gGo">試合開始<small>${esc(op.name)} 戦</small></button>`}
+    <button class="gbtn sm" id="gTitle" style="background:none;border:none;color:var(--muted)">タイトルへ戻る</button>`);
+  $("gTitle").onclick=titleScreen; $("gIgl").onclick=()=>pickIgl(delta,msg);
+  if (G.pl>0) document.querySelectorAll("[data-pr]").forEach(b=>b.onclick=()=>practice(b.dataset.pr)); else $("gGo").onclick=preMatch;
+}
+function addStat(delta,i,k,v){ const p=G.players[i], o=p[k]; p[k]=clamp(o+v,1,99); delta[i]=delta[i]||{}; delta[i][k]=(delta[i][k]||0)+(p[k]-o); }
+function practice(kind){
+  if (kind==="shoot"){ modal(`<h3>射撃練習</h3><p>誰を集中的に鍛えますか？</p>${G.players.map((p,i)=>`<button class="gbtn sm" data-i="${i}" style="display:flex;align-items:center;gap:10px;text-align:left">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${esc(p.name)}　${ROLE_JA[p.ag]}<small>エイム ${p.aim}</small></span></button>`).join("")}<button class="gbtn sm" id="mNo" style="background:none">やめる</button>`);
+    $("mNo").onclick=closeModal; document.querySelectorAll("#gmbody [data-i]").forEach(b=>b.onclick=()=>{ closeModal(); doPractice("shoot",+b.dataset.i); }); return; }
+  doPractice(kind);
+}
+function doPractice(kind,idx){
+  const d=[]; let msg="";
+  if (kind==="shoot"){ G.players.forEach((p,i)=>addStat(d,i,"aim",i===idx?rnd(8,10):1)); G.cond=clamp(G.cond-5,0,100); msg=`<b>${esc(G.players[idx].name)}</b> が射撃練習に打ち込みました。`; }
+  else if (kind==="tactic"){ G.players.forEach((p,i)=>{ addStat(d,i,"sense",rnd(2,3)); addStat(d,i,"skill",rnd(2,3)); }); msg="戦術ミーティングで作戦とスキルの合わせ方を確認しました。"; }
+  else if (kind==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,rnd(1,2)); }); G.cond=clamp(G.cond-22,0,100); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
+  else { G.players.forEach((p,i)=>addStat(d,i,"mental",2)); G.cond=clamp(G.cond+35,0,100); msg="しっかり休んでリフレッシュしました。"; }
+  G.pl--; gsave();
+  if (Math.random()<0.38) return gameEvent(d,msg);
+  hub(d,msg);
+}
+// ---- 練習のあとのイベント ----
+const EVENTS=[
+  {t:"ランク戦で絶好調",f:(d,i)=>{ addStat(d,i,"aim",3); return `<b>${nm(i)}</b> がランク戦で連勝。エイムに自信をつけました。`; }},
+  {t:"深夜まで動画研究",f:(d,i)=>{ addStat(d,i,"sense",4); G.cond=clamp(G.cond-5,0,100); return `<b>${nm(i)}</b> が強豪チームの試合を朝まで研究。立ち回りが良くなりましたが、少し寝不足です。`; }},
+  {t:"決起集会",f:d=>{ G.players.forEach((p,i)=>addStat(d,i,"mental",1)); G.cond=clamp(G.cond+10,0,100); return "みんなで焼肉に行きました。チームの雰囲気が良くなりました。"; }},
+  {t:"新しい連携を発見",f:d=>{ G.players.forEach((p,i)=>addStat(d,i,"skill",2)); return "練習中にスキルの新しい合わせ方が見つかりました。"; }},
+  {t:"寝不足",f:d=>{ G.cond=clamp(G.cond-10,0,100); return "夜更かしする選手が続出。コンディションが下がりました。"; }},
+  {t:"ファンからの差し入れ",f:(d,i)=>{ addStat(d,i,"mental",3); G.cond=clamp(G.cond+5,0,100); return `<b>${nm(i)}</b> 宛てに応援の手紙と差し入れが届きました。`; }},
+  {t:"合同練習の誘い",f:d=>{ G.players.forEach((p,i)=>{ addStat(d,i,"aim",1); addStat(d,i,"sense",1); }); return "ライバルチームと合同練習をしました。良い刺激になりました。"; }},
+  {t:"チーム内でケンカ",q:i=>`<b>${nm(i)}</b> と <b>${nm((i+1)%5)}</b> が作戦をめぐって口論になりました。`,c:[
+    ["全員で話し合う",(d,i)=>{ G.players.forEach((p,j)=>addStat(d,j,"mental",2)); G.cond=clamp(G.cond-6,0,100); return "時間をかけて話し合い、チームの結束が強まりました。少し疲れました。"; }],
+    ["そっとしておく",(d,i)=>{ addStat(d,i,"mental",-3); addStat(d,(i+1)%5,"mental",-3); return "わだかまりが残り、2人のメンタルが下がりました。"; }]]},
+  {t:"スランプ",q:i=>`<b>${nm(i)}</b> が「最近弾が当たらない」と悩んでいます。`,c:[
+    ["話を聞いて励ます",(d,i)=>{ addStat(d,i,"mental",4); return `<b>${nm(i)}</b> は気持ちを切り替えられたようです。`; }],
+    ["特訓に付き合う",(d,i)=>{ addStat(d,i,"aim",4); G.cond=clamp(G.cond-8,0,100); return `深夜まで特訓。<b>${nm(i)}</b> は感覚を取り戻しましたが、疲れが残りました。`; }]]},
+  {t:"機材トラブル",q:i=>"練習場のPCが不調です。",c:[
+    ["練習を切り上げて直す",(d,i)=>{ G.cond=clamp(G.cond+6,0,100); return "修理の間、選手は休めました。"; }],
+    ["だましだまし続ける",(d,i)=>{ G.players.forEach((p,j)=>addStat(d,j,"skill",1)); G.cond=clamp(G.cond-6,0,100); return "集中しづらい環境でしたが、練習はやり切りました。"; }]]}
+];
+const nm=i=>esc(G.players[i].name);
+function gameEvent(d,msg){
+  const ev=pick(EVENTS), i=rnd(0,4);
+  if (!ev.c){ const tx=ev.f(d,i); gsave(); modal(`<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; return; }
+  modal(`<h3>${ev.t}</h3><p>${ev.q(i)}</p>${ev.c.map((c,k)=>`<button class="gbtn sm" data-c="${k}">${c[0]}</button>`).join("")}`);
+  document.querySelectorAll("#gmbody [data-c]").forEach(b=>b.onclick=()=>{ const tx=ev.c[+b.dataset.c][1](d,i); gsave(); modal(`<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; });
+}
+
+// ---- 試合 ----
+function preMatch(){
+  const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), my=avgOf(G.players);
+  screen(`<div style="flex:1"></div><h2 class="gcenter">${st.name} ${st.ko?KO_ROUND[G.mi]:`第${G.mi+1}戦`}</h2>
+    <div class="gcard"><div class="gvs"><div class="me"><div class="n">${esc(G.team)}</div><div class="pw">${my}</div></div><u>VS</u><div class="op r"><div class="n">${esc(op.name)}</div><div class="pw">${op.p}</div></div></div>
+      <div class="gvs"><div class="glineup">${G.players.map(p=>faceTok(p.face,MY_TEAMC,"s")).join("")}</div><div class="glineup r">${op.players.map(p=>faceTok(p.face,OP_TEAMC,"s")).join("")}</div></div></div>
+    <div class="gcard glog"><b>試合の見かた</b><br>13ラウンド先取です。山場のラウンドだけ動きつきで再生し、ほかは結果だけ表示します。<br>ハーフタイムと、タイムアウト（1試合2回）で作戦を指示できます。<br>青が自分のチーム、赤が相手です。画面の下に選手のコールが出ます。黄色はIGL（★）の作戦コールです。</div>
+    <div style="flex:1"></div><button class="gbtn pri" id="gStart">試合を始める</button>`);
+  $("gStart").onclick=startMatch;
+}
+function mkGM(my,op,cond,side){
+  const stOf=ps=>Object.fromEntries(ps.map(p=>[p.ag,p]));
+  const me=side||(Math.random()<0.5?"X":"Y"), O=me==="X"?"Y":"X";
+  return {me,O,my,op,cond,st:{[me]:stOf(my.players),[O]:stOf(op.players)},igl:{[me]:AGK[my.igl??1],[O]:AGK[op.igl??1]},orders:{atk:null,def:null,buy:"safe"},to:2,pendTO:false,ask:null,all:false,skip:false,speed:G&&G.spd||1,kd:{},log:[],boostN:0,calmN:0,M:null,r:null};
+}
+function startMatch(){
+  const op=oppTeam(G.stage,G.mi);
+  GM=mkGM({name:G.team,players:G.players,igl:iglIdx()},op,G.cond);
+  useMap("arcade"); S.mode="sim"; S.view="all"; S.opt.paths=false; S.playing=false;
+  GM.M=S.match=mtNew("arcade",{atk:AGK.slice(),def:AGK.slice()});
+  G.phase="match"; gsave();
+  show("gmatch"); $("gtick").innerHTML=""; $("galive").innerHTML=""; hudBtns(); nextRound();
+}
+const myScore=()=>GM.M.sc[GM.me], opScore=()=>GM.M.sc[GM.O];
+function shouldWatch(n){ const M=GM.M; if(GM.skip) return false; return GM.all||GM.forceWatch||n===1||n===12||n===13||n>24||M.sc.X>=12||M.sc.Y>=12; }
+function nextRound(){
+  const M=GM.M; if(M.over) return endMatch();
+  if (GM.ask&&!GM.skip){ const why=GM.ask; GM.ask=null; return orders(why); }
+  GM.ask=null;
+  const r=mtBuild(M); GM.r=r; S.rounds=[r]; S.ri=0; S.ver++; S.sel=null; S.selUtil=-1;
+  if(!GM.sized){ GM.sized=true; resize(); }
+  const watch=shouldWatch(r.mt.n); GM.forceWatch=false; hud(); GM.calls=null; $("gcalls").innerHTML="";
+  if (watch){ $("gwait").classList.remove("on"); S.t=-4; S.speed=GM.speed; S.playing=true; last=performance.now(); draw(); }
+  else { S.playing=false; $("gwait").innerHTML=`R${r.mt.n} 進行中…<small>山場以外は結果だけ表示します</small>`; $("gwait").classList.add("on"); setTimeout(()=>{ if(GM&&GM.r===r) finishRound(); },40); }
+}
+matchOnEnd=function(){ if(GM&&GM.r&&GM.r===R()&&!GM.r.mt.done) finishRound(true); };
+function finishRound(watched){
+  const M=GM.M, r=GM.r; if(!r||r.mt.done) return; const c=combat(); mtSettle(M,r,c);
+  for(const k of c.kills){ const kl=k.killer&&r.players.find(p=>p.id===k.killer), v=r.players.find(p=>p.id===k.victim);
+    if(kl){ const key=(kl.mine?"m":"o")+kl.ag; (GM.kd[key]=GM.kd[key]||{k:0,d:0}).k++; } if(v){ const key=(v.mine?"m":"o")+v.ag; (GM.kd[key]=GM.kd[key]||{k:0,d:0}).d++; } }
+  const won=(r.mt.res.win===r.meSide);
+  GM.log.push({n:r.mt.n,side:r.meSide,won,why:r.mt.res.why,sc:[myScore(),opScore()],eco:r.eco[r.meSide],plan:(r.meSide==="atk"?ATTACK_PLANS.find(p=>p.id===r.plan.atk):DEF_PLANS.find(p=>p.id===r.plan.def))});
+  tick(); hud(); if(watched) endCall(r,won);
+  if (!M.over){ if(M.n===12) GM.ask="half"; else if(GM.pendTO){ GM.pendTO=false; GM.ask="to"; } }
+  setTimeout(()=>{ if(GM&&GM.M===M) nextRound(); },watched?1500:(GM.skip?10:260));
+}
+function tick(){
+  const el=$("gtick"); el.innerHTML=GM.log.slice().reverse().map(l=>`<div><b>R${l.n}</b><span>${l.side==="atk"?"攻め":"守り"}</span><span class="${l.won?"w":"l"}">${l.won?"○ 取った":"● 落とした"}</span><span>${esc(l.why)}</span><i>${l.sc[0]}-${l.sc[1]}</i></div>`).join("");
+}
+function hud(){
+  const M=GM.M, r=GM.r, side=r?r.meSide:(mtSide(M.n+1)===GM.me?"atk":"def");
+  $("ghud").innerHTML=`<div class="sc"><div class="t me">${esc(GM.my.name)}<small>${side==="atk"?"攻め":"守り"}・${BUY_JA[r?r.eco[side]:"pistol"]}</small></div><div class="n"><span class="a">${myScore()}</span><u>-</u><span class="b">${opScore()}</span></div><div class="t op">${esc(GM.op.name)}<small>${side==="atk"?"守り":"攻め"}・${BUY_JA[r?r.eco[side==="atk"?"def":"atk"]:"pistol"]}</small></div></div>
+    <div class="inf"><span>R${r?r.mt.n:1}</span><span id="gclock"></span><span>${GM.orders.atk||GM.orders.def||GM.orders.buy==="bold"?"指示あり":"作戦は選手におまかせ"}</span></div>`;
+  hudBtns();
+}
+function hudBtns(){ if(!GM) return;
+  $("gTO").textContent=GM.pendTO?"次のラウンド前に取ります":`タイムアウト（残り${GM.to}）`; $("gTO").disabled=GM.to<=0&&!GM.pendTO; $("gTO").classList.toggle("on",GM.pendTO);
+  $("gAll").classList.toggle("on",GM.all); $("gSpd").textContent=`速さ ×${GM.speed}`; $("gSkip").disabled=GM.skip; $("gSkip").textContent=GM.skip?"飛ばしています…":"結果まで飛ばす"; }
+function hudTick(){
+  if (!GM||!GM.r||!document.body.classList.contains("gmatch")) return; const r=GM.r, ck=$("gclock");
+  if (S.rounds[0]!==r) return;
+  callTick();
+  if (ck) ck.textContent=S.playing?(S.t<0?"準備中":fmtE(Math.max(0,100-S.t))):"";
+  if (!S.playing&&!r.mt.done) return;
+  const c=S._cr; if(!c||!c.deaths) return;
+  const al=p=>c.deaths[p.id]==null||c.deaths[p.id]>S.t, row=mine=>r.players.filter(p=>!!p.mine===mine).map(p=>`<span class="${al(p)?"":"dead"}" style="color:${mine?"#bfe0ff":"#ffc9cc"}">${faceTok(p.face,mine?MY_TEAMC:OP_TEAMC)}${mine&&p.igl?`<b style="color:${CALL_COL}">★</b>`:""}${esc(p.name)}</span>`).join("");
+  const h=row(true)+row(false); if(h!==hudTick.h){ hudTick.h=h; $("galive").innerHTML=h; }
+}
+// ---- 作戦の指示（ハーフタイム・タイムアウト）----
+function tendency(){
+  const M=GM.M, H=M.hist, oa=H.filter(h=>h.atk===GM.O), od=H.filter(h=>h.atk===GM.me);
+  const cnt=(a,f)=>{ const o={}; for(const x of a){ const k=f(x); o[k]=(o[k]||0)+1; } return Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`${k} ${v}回`).join("、"); };
+  const dn=h=>{ const p=DEF_PLANS.find(p=>p.id===h.dp); const c=p?catD(p):"std"; return c==="std"?"均等":`${c}を厚く`; };
+  const an=h=>{ const p=ATTACK_PLANS.find(p=>p.id===h.ap); const c=p?catA(p):"exec"; return (c==="rush"?"速攻":c==="fake"?"フェイント":"じっくり")+`（${h.site}）`; };
+  return `<div class="gtend">${oa.length?`相手の攻め：<b>${cnt(oa,h=>h.site+"サイト")}</b>${oa.length?`（直近 ${an(oa[oa.length-1])}）`:""}<br>`:""}${od.length?`相手の守り：<b>${cnt(od,dn)}</b>（直近 ${dn(od[od.length-1])}）<br>`:""}
+    自分の攻めの成功：<b>${od.filter(h=>h.win===GM.me).length}/${od.length}</b>　守りの成功：<b>${oa.filter(h=>h.win===GM.me).length}/${oa.length}</b></div>`;
+}
+function orders(why){
+  const M=GM.M, o={...GM.orders}, nextSide=mtSide(M.n+1)===GM.me?"atk":"def";
+  const seg=(key,opts)=>`<div class="gseg" data-k="${key}">${opts.map(([v,l,s])=>`<button data-v="${v??""}" class="${(o[key]??"")===(v??"")?"on":""}">${l}${s?`<small>${s}</small>`:""}</button>`).join("")}</div>`;
+  const render=()=>{ modal(`<h3>${why==="half"?"ハーフタイム":"タイムアウト"}　${myScore()} - ${opScore()}</h3>
+    <p class="muted">${why==="half"?"攻守が入れ替わります。":"相手の流れを切り、次のラウンドは選手が集中します。"}ここからは<b style="color:var(--text)">${nextSide==="atk"?"攻め":"守り"}</b>なので、${nextSide==="atk"?"攻め方":"守り方"}と買い方を決めます。指示は次に変えるまで続きます。</p>
+    ${tendency()}
+    <div class="gord">${nextSide==="atk"?`<h4>攻め方</h4>${seg("atk",[[null,"おまかせ"],["rush","速攻","一気に入る"],["exec","じっくり","散ってから入る"],["fake","フェイント","逆を見せる"]])}`
+    :`<h4>守り方</h4>${seg("def",[[null,"おまかせ"],["std","均等","2人・1人・2人"],["A","Aを厚く","Aに3人"],["B","Bを厚く","Bに3人"]])}`}
+    <h4>買い方</h4>${seg("buy",[["safe","堅実","貯めて揃える"],["bold","強気","足りなくても買う"]])}</div>
+    <button class="gbtn pri" id="mGo">この作戦でいく</button>`);
+    document.querySelectorAll("#gmbody .gseg button").forEach(b=>b.onclick=()=>{ o[b.parentNode.dataset.k]=b.dataset.v||null; render(); });
+    $("mGo").onclick=()=>{ GM.orders=o; if(!o.buy) o.buy="safe"; closeModal(); GM.forceWatch=true; if(why==="to"){ GM.calmN=M.n+1; GM.boostN=M.n+1; } nextRound(); }; };
+  render();
+}
+function endMatch(){
+  const M=GM.M, win=M.over.win===GM.me, sc=[myScore(),opScore()];
+  $("gwait").classList.remove("on"); S.playing=false;
+  const rows=(ps,pre)=>ps.map(p=>{ const kd=GM.kd[pre+p.ag]||{k:0,d:0}; return {p,kd}; });
+  const mine=rows(G.players,"m"), mvp=mine.slice().sort((a,b)=>(b.kd.k-b.kd.d)-(a.kd.k-a.kd.d))[0];
+  // 試合の経験：全員どれか1つ成長、勝てばもう1つ。試合の疲れでコンディションが下がる
+  const d=[]; G.players.forEach((p,i)=>{ addStat(d,i,pick(STATS)[0],1); if(win) addStat(d,i,pick(STATS)[0],1); }); addStat(d,G.players.indexOf(mvp.p),"mental",1);
+  G.cond=clamp(G.cond-8,0,100);
+  const st=STAGES[G.stage]; G.rec[G.mi]=win?"w":"l"; G.hist.push({s:G.stage,m:G.mi,win,sc});
+  const W=G.rec.filter(x=>x==="w").length, L=G.rec.filter(x=>x==="l").length;
+  let next, note="";
+  if (st.ko){ next=win?(G.mi===2?"champ":"adv"):"out"; }
+  else { next=L>=2?"out":G.mi===2?"clear":"adv"; }
+  G.phase="result"; G.pend={next,d}; gsave();
+  screen(`<h2 class="gcenter">${st.name} ${st.ko?KO_ROUND[G.mi]:`第${G.mi+1}戦`}</h2>
+    <h1 class="gcenter ${win?"gwin":"glose"}">${win?"勝利":"敗北"}</h1>
+    <div class="gbig"><span style="color:${MY_TEAMC}">${sc[0]}</span><u>-</u><span style="color:${OP_TEAMC}">${sc[1]}</span></div>
+    <p class="gcenter glog">${esc(G.team)}　vs　${esc(GM.op.name)}</p>
+    <div class="gcard"><table class="gres"><tr><th>選手</th><th>キル</th><th>デス</th><th></th></tr>${mine.map(x=>`<tr><td><span style="display:flex;align-items:center;gap:8px">${faceTok(x.p.face,ROLE_COL[CHAR_OF[x.p.ag]],"s")}<span>${esc(x.p.name)}<br>${roleChip(x.p.ag)}</span></span></td><td>${x.kd.k}</td><td>${x.kd.d}</td><td>${x===mvp?"★":""}</td></tr>`).join("")}</table></div>
+    <div class="gcard glog">試合の経験で選手が少し成長しました。${win?"":"負けから学ぶこともあります。"}</div>
+    <div style="flex:1"></div>
+    ${next==="out"&&G.retry>0?`<button class="gbtn pri" id="gRetry">もう一度挑む<small>再戦は1プレイに1回だけ使えます</small></button><button class="gbtn" id="gNext">結果を受け入れる</button>`:`<button class="gbtn pri" id="gNext">次へ</button>`}`);
+  const fin=()=>{ GM=null; afterMatch(); };
+  $("gNext").onclick=fin;
+  if ($("gRetry")) $("gRetry").onclick=()=>{ G.retry--; G.rec.length=G.mi; G.pend=null; G.pl=0; GM=null; hub(d,"コーチの抗議が認められ、再戦が決まりました。もう一度だけ挑めます。"); };
+}
+function afterMatch(){
+  const {next,d}=G.pend||{next:"adv",d:[]}; G.pend=null; const st=STAGES[G.stage];
+  if (next==="adv"){ G.mi++; G.pl=2; return hub(d); }
+  if (next==="clear"){ const W=G.rec.filter(x=>x==="w").length, b=W===3?4:3;
+    G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,b); }); G.cond=clamp(G.cond+20,0,100);
+    G.stage++; G.mi=0; G.rec=[]; G.pl=2; gsave();
+    screen(`<div style="flex:1"></div><h2 class="gcenter">${st.sub}</h2><h1 class="gcenter gwin">${st.name} 突破！</h1>
+      <p class="gcenter">${W}勝${3-W}敗で勝ち抜きました。${W===3?"全勝のボーナスで、":""}大舞台を経験して全員が成長しました。</p>
+      <div class="gcard">${playerRows(G.players,d)}</div>
+      <p class="gcenter glog">次は ${STAGES[G.stage].sub}「${STAGES[G.stage].name}」です。${STAGES[G.stage].ko?"ここからは負けたら終わりです。":""}</p>
+      <div style="flex:1"></div><button class="gbtn pri" id="gNext">次の大会へ</button>`);
+    $("gNext").onclick=()=>hub(); return; }
+  if (next==="champ"){ G.phase="clear"; gsave();
+    screen(`<div style="flex:1"></div><h2 class="gcenter">ワールドファイナル 優勝</h2><h1 class="gcenter" style="color:var(--acc)">世界一！</h1>
+      <p class="gcenter">${esc(G.team)} は世界の頂点に立ちました。弱小チームを世界一に導いたコーチとして、あなたの名前は歴史に残ります。</p>
+      <div class="gcard">${playerRows(G.players)}</div>
+      <div class="gcard glog">戦績：${G.hist.filter(h=>h.win).length}勝 ${G.hist.filter(h=>!h.win).length}敗</div>
+      <div style="flex:1"></div><button class="gbtn pri" id="gNext">タイトルへ</button>`);
+    $("gNext").onclick=titleScreen; return; }
+  G.phase="over"; gsave();
+  screen(`<div style="flex:1"></div><h2 class="gcenter">${st.name}</h2><h1 class="gcenter glose">敗退</h1>
+    <p class="gcenter">${esc(G.team)} の挑戦は ${st.sub}${st.ko?"の"+KO_ROUND[G.mi]:""}で終わりました。</p>
+    <div class="gcard">${playerRows(G.players)}</div>
+    <div class="gcard glog">戦績：${G.hist.filter(h=>h.win).length}勝 ${G.hist.filter(h=>!h.win).length}敗</div>
+    <div style="flex:1"></div><button class="gbtn pri" id="gNext">もう一度はじめから</button>`);
+  $("gNext").onclick=titleScreen;
+}
+
+
+// ===== IGL（試合中の司令塔）と、選手のコール =====
+// IGLは選手5人のうち1人。ラウンドの頭に作戦（マクロ）を決めて伝え、途中の切り返しも判断する。立ち回りが高いほど読みと切り返しが増える
+function iglIdx(){ if(G.igl==null||!G.players[G.igl]){ G.igl=G.players.reduce((b,p,i)=>p.sense>G.players[b].sense?i:b,0); } return G.igl; }
+function pickIgl(delta,msg){
+  modal(`<h3>IGLを選ぶ</h3><p class="muted">IGL（インゲームリーダー）は、ラウンドの最初に作戦を決めて、途中の切り返しも判断します。立ち回りが高い選手ほど、相手を読んだ作戦や切り返しが増えます。IGLが倒されると、そのラウンドは切り返しが出にくくなります。</p>
+    ${G.players.map((p,i)=>`<button class="gbtn sm" data-i="${i}" style="display:flex;align-items:center;gap:10px;text-align:left${i===iglIdx()?";border-color:"+CALL_COL:""}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${esc(p.name)}　${ROLE_JA[p.ag]}${i===iglIdx()?`<span class="gigl">IGL</span>`:""}<small>立ち回り ${p.sense}</small></span></button>`).join("")}
+    <button class="gbtn sm" id="mNo" style="background:none;border:none;color:var(--muted)">閉じる</button>`);
+  $("mNo").onclick=closeModal; document.querySelectorAll("#gmbody [data-i]").forEach(b=>b.onclick=()=>{ G.igl=+b.dataset.i; gsave(); closeModal(); hub(delta,msg); });
+}
+// 攻めの読み・切り返しの出やすさ（brain.js から呼ばれる）。IGLの立ち回り50で等倍、IGLが倒れていると半分
+function gameIglK(r,res,t){ if(!GM||!r.mt) return 1; const T=r.mt.atk, st=GM.st[T][GM.igl[T]], p=r.players.find(x=>x.team==="atk"&&x.ag===GM.igl[T]); if(!st||!p) return 1;
+  const dead=res.deaths[p.id]!=null&&res.deaths[p.id]<=t; return clamp(0.5+st.sense/100,0.7,1.4)*(dead?0.5:1); }
+function locName(q){ let b=null,bd=1e9; if(!q) return ""; for(const c of CALLOUTS||[]){ if(/スポーン/.test(c[0])) continue; const d=Math.hypot(c[1]-q.x,c[2]-q.y); if(d<bd){ bd=d; b=c[0]; } } return b||""; }
+const SAY_JA={"解除":"解除する、カバーして","先に入る":"先に入る！","フェイク解除":"解除の音だけ出す","裏へ回る":"裏へ回る","寄る":"そっちへ寄る"};
+// 1ラウンド分のコールを時刻つきで作る。出すのは自分のチームの声だけ（相手の声は聞こえない）。macro=true がIGLの作戦コール
+function buildCalls(r){
+  const c=combat(), me=r.meSide, mine=r.players.filter(p=>p.mine), opp=r.players.filter(p=>!p.mine), byId=Object.fromEntries(r.players.map(p=>[p.id,p]));
+  const dAt=p=>c.deaths[p.id]??1e9, alive=(p,t)=>dAt(p)>t, st=p=>GM.st[GM.me][p.ag]||{sense:0};
+  const h=k=>h01(r.mt.id+"|"+r.mt.n+"|"+k), pk=(k,a)=>a[Math.floor(h(k)*a.length)];
+  const igl=mine.find(p=>p.igl)||mine[0], out=[];
+  const add=(t,p,s,macro)=>{ if(p&&s) out.push({t,p,s,macro:!!macro,sub:macro&&p!==igl}); };
+  const macro=(t,s)=>{ const p=alive(igl,t)?igl:mine.filter(x=>alive(x,t)).sort((a,b)=>st(b).sense-st(a).sense)[0]; add(t,p,s,true); }; // IGLが倒れていたら、残った中でいちばん立ち回りの高い選手が代わりに決める
+  // ラウンドの頭：IGLがマクロを決める
+  const ap=ATTACK_PLANS.find(p=>p.id===r.plan.atk), dp=DEF_PLANS.find(p=>p.id===r.plan.def), why=(r.mt.read||[])[me==="atk"?0:1];
+  let m="";
+  if (me==="atk"&&ap){ const s=ap.site, k=catA(ap);
+    m=k==="rush"?pk("m",[`${s}ラッシュ。止まらず一気に入るぞ`,`${s}に速攻。全員ついてきて`]):k==="fake"?pk("m",[`${ap.fake&&ap.fake.site||"逆"}を見せてから${s}へ行く`,`まず${ap.fake&&ap.fake.site||"逆"}で音を出す。本命は${s}`]):pk("m",[`${s}をじっくり攻める。合図で入るぞ`,`まず情報を取る。${s}に合わせて入ろう`]); }
+  else if (dp){ const k=catD(dp); m=k==="std"?pk("m",["2-1-2で守る。無理せず情報を取ろう","均等に守る。見えたらすぐ報告して"]):pk("m",[`${k}に3人で守る。逆は時間を稼いで`,`${k}を厚くする。逆は1人で粘って`]); }
+  const pre=why==="コーチの指示"?"コーチの指示だ。":r.eco[me]==="eco"?"今回はエコ、お金を貯める。":why&&!m.includes(why.slice(0,4))?why+"。":"";
+  if (m){ macro(-3.4,pre+m); const o=mine.filter(p=>p!==igl); add(-1.6,pk("re",o),pk("re2",["了解","OK、いこう","任せて","了解、合わせる"])); }
+  // 撃ち合い
+  const kills=c.kills.slice().sort((a,b)=>a.t-b.t); let first=true; const kc={};
+  for(const k of kills){ const v=byId[k.victim], w=k.killer&&byId[k.killer]; if(!v) continue;
+    if (w&&w.mine&&!v.mine){ const left=opp.filter(p=>alive(p,k.t+0.01)).length, loc=locName(k._l);
+      const n=kc[w.id]=(kc[w.id]||0)+1;
+      add(k.t+0.3,w,(first?"ファーストキル！":n===2?"2人目！":n>=3?`${n}人目、止まらない！`:"")+(loc?(n>1?loc:pk("k"+k.t,[`${loc}で1人倒した`,`${loc}、1人落とした`])):"1人倒した")+(left>0?`。あと${left}人`:"。全員倒した！")); }
+    else if (v.mine&&w&&!w.mine){ const loc=locName(k._w), left=mine.filter(p=>alive(p,k.t+0.01)), el=opp.filter(p=>alive(p,k.t+0.01)).length;
+      add(k.t+0.3,v,loc?pk("d"+k.t,[`ごめん、やられた。${loc}に1人`,`${loc}に敵！カバーお願い`]):"ごめん、やられた");
+      if (left.length===1&&el>=2) add(k.t+1.6,left[0],`1対${el}…やるしかない`); }
+    first=false; }
+  // ボム
+  if (c.plant){ const s=Object.keys(SITE_POS).sort((a,b)=>Math.hypot(SITE_POS[a].x-c.plant.x,SITE_POS[a].y-c.plant.y)-Math.hypot(SITE_POS[b].x-c.plant.x,SITE_POS[b].y-c.plant.y))[0], t=c.plant.t;
+    if (me==="atk"){ const sy=(c.says||[]).find(x=>x.s==="ボム設置"); add(t+0.2,sy&&byId[sy.id]||mine.find(p=>alive(p,t)),`${s}に設置した！`); macro(t+1.8,"設置後は引いて守る。解除の音を聞こう"); }
+    else add(t+0.2,pk("pl",mine.filter(p=>alive(p,t))),`${s}に設置された！`); }
+  // 選手のひとこと（シミュレーターの中の声）。行き先の変更はIGLのコールとして下でまとめて出す
+  const seen={};
+  for(const s of c.says||[]){ const p=byId[s.id]; if(!p||!p.mine||s.s==="ボム設置") continue; if(seen[s.s]!=null&&s.t-seen[s.s]<6) continue; seen[s.s]=s.t;
+    if (s.s==="リテイク") macro(s.t,"リテイクいくぞ。合わせて入る");
+    else if (s.s==="セーブ") macro(s.t,"このラウンドは捨てる。武器を持ち帰れ");
+    else if (s.s==="下がる") macro(s.t,"いったん引いて組み直す");
+    else if (SAY_JA[s.s]) add(s.t,p,SAY_JA[s.s]); }
+  // IGLの切り返し（攻めの時）
+  if (me==="atk"){
+    if (c.read) macro(c.read.t,`${c.read.from}に${c.read.n}人いる。${c.read.site}へ変更！`);
+    if (c.swap) macro(c.swap.t,`${c.swap.from}は固い。${c.swap.site}へ切り返すぞ！`);
+    if (c.pick) macro(c.pick.t+0.8,c.pick.fast?"人数有利だ。今すぐ入る！":`${c.pick.site}が手薄になった。${c.pick.site}へ切り替え！`);
+    if (c.group) macro(c.group.t,c.group.site!==c.group.from?`人数不利だ。固まって${c.group.site}へ行く`:`人数不利だ。固まって入るぞ`);
+    if (c.react) macro(c.react.t,`${c.react.site}へ行く！`); }
+  return out.sort((a,b)=>a.t-b.t);
+}
+function showCall(c){
+  const box=$("gcalls"), e=document.createElement("div"); e.className="gcall"+(c.macro?" igl":"");
+  e.innerHTML=`${faceTok(c.p.face,c.macro?CALL_COL:MY_TEAMC)}<b>${esc(c.p.name)}</b>${c.macro?`<em>${c.sub?"IGL代理":"IGL"}</em>`:""}<span>${esc(c.s)}</span>`;
+  box.appendChild(e);
+  while(box.children.length>3){ const old=[...box.children].find(x=>!x.classList.contains("igl"))||box.firstChild; if(old===e) box.firstChild.remove(); else old.remove(); } // 一度に出すのは3つまで。IGLのコールを優先して残す
+  const life=(c.macro?5200:3200)/Math.sqrt(S.speed||1); setTimeout(()=>{ e.classList.add("out"); setTimeout(()=>e.remove(),380); },life);
+}
+function callTick(){
+  const r=GM.r; if(!S.playing||r.mt.done) return;
+  if (!GM.calls||GM.calls.r!==r){ try{ GM.calls={r,list:buildCalls(r),i:0}; }catch(e){ console.error(e); GM.calls={r,list:[],i:0}; } }
+  const C=GM.calls; while(C.i<C.list.length&&C.list[C.i].t<=S.t) showCall(C.list[C.i++]);
+}
+function endCall(r,won){
+  const mine=r.players.filter(p=>p.mine), igl=mine.find(p=>p.igl)||mine[0], h=k=>h01(r.mt.id+"|"+r.mt.n+"|"+k), o=mine.filter(p=>p!==igl);
+  if (won) showCall({p:o[Math.floor(h("e")*o.length)],s:["ナイス！","ナイスラウンド！","いいね、この調子","完璧"][Math.floor(h("e2")*4)]});
+  else showCall({p:igl,macro:true,s:["切り替えよう。次は取る","今のは仕方ない。次に集中","大丈夫、落ち着いていこう"][Math.floor(h("e2")*3)]});
+}
+
+// ---- 検査用 ?gsim=自分の総合力,相手の総合力,試合数[,シード]：画面なしで試合を回して勝率を出す ----
+function gsim(){
+  const [a,b,n,sd]=QP.get("gsim").split(",").map(Number), flat=(v,nm)=>({name:nm,players:AGK.map(ag=>({ag,name:ag,ch:MY_CH[ag],aim:v,sense:v,skill:v,mental:v}))});
+  const out={w:0,n:n||4,sc:[],rounds:[0,0]}; useMap("arcade");
+  for(let g=0;g<out.n;g++){ GM=mkGM(flat(a,"me"),flat(b,"op"),+(QP.get("cond")||80),g%2?"Y":"X");
+    const M=GM.M=S.match=mtNew("arcade",{atk:AGK.slice(),def:AGK.slice()},(sd||1)+g*7919);
+    while(!M.over&&M.n<40){ const r=mtBuild(M); S.rounds=[r]; S.ri=0; S.ver++; if(QP.has("gcalls")&&g===0) (out.calls=out.calls||[]).push(`R${r.mt.n} ${r.meSide}`,...buildCalls(r).map(c=>`${c.t.toFixed(1)} ${c.macro?(c.sub?"[IGL代理]":"[IGL]"):""}${c.p.name}: ${c.s}`)); mtSettle(M,r,combat()); }
+    if (M.over.win===GM.me) out.w++; out.sc.push(M.sc[GM.me]+"-"+M.sc[GM.O]); out.rounds[0]+=M.sc[GM.me]; out.rounds[1]+=M.sc[GM.O]; }
+  GM=null; const pre=document.createElement("pre"); pre.id="out"; pre.textContent=JSON.stringify(out); document.body.appendChild(pre);
+}
