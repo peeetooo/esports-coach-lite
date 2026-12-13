@@ -9,12 +9,12 @@ const THINWALL={};
 const WINDOWS={};
 const MAPS={
  // 画像は航平さん提供（art/source/map_user.png を 700x560 に縮めたもの）。攻めスポーンが上、守りスポーンが下
- arcade:{name:"ミナト・アーケード",img:"__MAPIMG_arcade__",w:700,h:560,atkSpawn:[378,60],atkZone:[295,18,465,102],barriers:[[298,102,332,102],[465,76,465,100]],defSpawn:[356,470],
+ arcade:{name:"ミナト・アーケード",defSmokeT:9,posts:{B1:[112,250],B2:[150,285],B3:[90,225]},img:"__MAPIMG_arcade__",w:700,h:560,atkSpawn:[378,60],atkZone:[295,18,465,102],barriers:[[298,102,332,102],[465,76,465,100]],defSpawn:[356,470],
   lineup:{atk:["blitz","echo","haze","volt","lock"],def:["blitz","echo","haze","volt","lock"]},
   sites:{A:[600,258],B:[129,234]},mid:[347,285],midName:"ミッド",midDef:[382,332],
   lanes:{A:[["Aメイン",517,128],["Aロング",530,288]],B:[["Bバック",160,170],["Bロング",265,222]]},
-  smokes:{A:[[592,335,"Aショート"],[536,330,"Aショートの階段"]],B:[[140,300,"Bメイン"],[75,285,"B奥"]]},
-  defSmokes:{A:[[575,175,"Aメイン"]],B:[[160,170,"Bバック"]],M:[[325,215,"ミッド"]]},
+  smokes:{A:[[536,328,"Aショートの階段"],[594,332,"Aサイト下"]],B:[[140,298,"Bメイン"],[214,322,"Bメイン通路"]]},
+  defSmokes:{A:[[580,172,"Aメイン"]],B:[[212,165,"Bバック入口"]],M:[[322,195,"ミッド上"]]},
   callouts:[["アタック側スポーン",378,60],["ディフェンス側スポーン",356,475],["Aメイン",517,128],["Aメイン奥",578,170],["Aサイト",600,258],["Aロング",530,288],["Aショート",525,375],["Aショートの階段",536,330],
     ["ミッド",347,285],["ミッド上",318,200],["ミッド下",400,365],["Bロング",265,222],["Bバック",160,170],["Bサイト",129,234],["Bメイン",145,336],["Bメイン通路",240,332],["B奥",75,285],["守り側の通路",235,400]]},
 };
@@ -102,14 +102,15 @@ function genAttack(m,id){
 function genDefense(m,id){
   const sites=Object.keys(m.sites), posts={}, srcs=(m.src||[]).map(k=>SRC[k]);
   for (const S0 of sites){ const L=m.lanes[S0].map(l=>laneInfo(m,S0,l)); const site=PT(m.sites[S0]);
-    posts[S0+"1"]=L[0].hold; posts[S0+"2"]=L[1]?L[1].hold:off(site,-24,-22); posts[S0+"3"]=off(site,22,-26); }
+    posts[S0+"1"]=L[0].hold; posts[S0+"2"]=L[1]?L[1].hold:off(site,-12,-14); posts[S0+"3"]=off(site,10,-16); }
+  if (m.posts) for(const [k,v] of Object.entries(m.posts)) posts[k]=off({x:v[0],y:v[1]},0,0); // マップごとに手で決めた定位置（遮蔽の裏）
   const mid=m.midDef?PT(m.midDef):PT(m.defSpawn); posts.M1={x:Math.round(mid.x),y:Math.round(mid.y)};
   const ds=(area)=>(m.defSmokes[area]||m.defSmokes[sites[0]]||[])[0];
   const trapAt=S0=>{const L=laneInfo(m,S0,m.lanes[S0][0]); return L.entry;};
   const mkSlots=(layout)=>{ // layout: [[role,area,post]]
     return layout.map(([role,area,post])=>{ const u=[];
       if (role==="sentinel"&&area!=="M"){ const e=trapAt(area); u.push({t:-20,type:"trap",x:e.x,y:e.y,any:1}); const L1=m.lanes[area][1]; if(L1){const e2=laneInfo(m,area,L1).entry; u.push({t:-18,type:"cam",x:e2.x,y:e2.y,any:1});} } // any＝場所は決め打ちではない（入口の決まりに従う）
-      if (role==="controller"){ const s=ds(area==="M"&&m.defSmokes.M?"M":area); if(s) u.push({t:2,type:"smoke",x:s[0],y:s[1]}); }
+      if (role==="controller"){ const s=ds(area==="M"&&m.defSmokes.M?"M":area); if(s) u.push({t:m.defSmokeT??2,type:"smoke",x:s[0],y:s[1]}); }
       if (role==="initiator"&&area!=="M"){ const L=laneInfo(m,area,m.lanes[area][0]); u.push({t:10,type:"recon",x:L.via.x,y:L.via.y}); }
       return {role,area,post,u}; }); };
   const plans=[];
