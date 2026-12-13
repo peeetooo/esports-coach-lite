@@ -13,6 +13,8 @@ function pickChars(r01){ const o={}; for(const ag of ["blitz","lock","haze"]) o[
 const CH_IMG=new Image();
 const faceTok=(f,ring,cls="")=>`<span class="gface ${f.s===1?"gf1":"gf2"} ${cls}" style="background-position:${(f.i%8)/7*100}% ${Math.floor(f.i/8)/3*100}%;border-color:${ring}"></span>`;
 const charTok=(ch,cls="",extra="")=>`<span class="gchar ${cls}" style="background-position:${ch/7*100}% 0;${extra}"></span>`;
+const ROLE_S={blitz:"デ",echo:"イ",volt:"イ",lock:"セ",haze:"ス"};
+const roleDot=ag=>`<i class="grd" style="background:${ROLE_COL[CHAR_OF[ag]]}">${ROLE_S[ag]}</i>`;
 const roleChip=ag=>`<span class="grole" style="background:${ROLE_COL[CHAR_OF[ag]]}">${ROLE_JA[ag]}</span>`;
 // 試合のキルログに出す顔（キャラの絵）
 function gFace(p,dead){ return p.face?faceTok(p.face,TEAMC[p.team],"face"+(dead?" dead":"")):""; }
@@ -173,6 +175,8 @@ body.gmatch #gbot{display:flex}
 .gbig{font-size:54px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1.1}.gbig u{text-decoration:none;color:var(--faint);font-size:32px;margin:0 10px}
 .gwin{color:#4ade80}.glose{color:#ff7a7f}
 .gcenter{text-align:center}
+.grd{display:inline-grid;place-items:center;width:14px;height:14px;border-radius:50%;font-style:normal;font-size:9px;font-weight:800;color:#fff;flex:none;margin-right:2px;vertical-align:middle}
+#gbot .alive>span{gap:2px;padding:3px 3px}#gbot .alive .grd{margin:0}.gleg{font-size:10px;color:var(--muted);text-align:center;flex:none;white-space:nowrap;overflow:hidden}
 #gcalls{position:absolute;left:4px;right:4px;bottom:3px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
 .gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.82);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:2px 10px 2px 4px;font-size:12px;font-weight:700;line-height:1.25;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
 .gcall .gface{width:22px;height:22px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
@@ -187,7 +191,7 @@ function gameDom(){
   document.documentElement.style.setProperty("--ghud","64px");
   const add=(id,html="")=>{ const e=document.createElement("div"); e.id=id; e.innerHTML=html; document.body.appendChild(e); return e; };
   add("game",`<div class="wrap" id="gwrap"></div>`); add("gmodal",`<div id="gmbody"></div>`);
-  add("ghud"); add("gbot",`<div class="alive" id="galive"></div><div id="gtick"></div><div class="btns"><button id="gTO"></button><button id="gAll">全ラウンド見る</button><button id="gSpd"></button><button id="gSkip">結果まで飛ばす</button></div>`);
+  add("ghud"); add("gbot",`<div class="alive" id="galive"></div><div class="gleg">${[["blitz","デュエリスト"],["echo","イニシエーター"],["lock","センチネル"],["haze","スモーク"]].map(([a,n])=>roleDot(a)+n).join("　")}　<b style="color:${CALL_COL}">★</b>IGL</div><div id="gtick"></div><div class="btns"><button id="gTO"></button><button id="gAll">全ラウンド見る</button><button id="gSpd"></button><button id="gSkip">結果まで飛ばす</button></div>`);
   const w=document.createElement("div"); w.id="gwait"; $("main").appendChild(w);
   $("gTO").onclick=()=>{ if(!GM||GM.to<=0||GM.pendTO||GM.M.over) return; GM.to--; GM.pendTO=true; hudBtns(); };
   $("gAll").onclick=()=>{ GM.all=!GM.all; hudBtns(); };
@@ -209,6 +213,8 @@ drawFace=function(p,x,y,rr,gray){
     if(!gray){ ctx.save(); ctx.lineWidth=Math.max(2,rr*.2); ctx.strokeStyle=p.mine?MY_TEAMC:OP_TEAMC; ctx.beginPath(); ctx.arc(x,y,rr,0,7); ctx.stroke(); ctx.restore(); } } // 敵味方がひと目で分かるよう、太い色の輪で囲む
   else _drawFace(p,x,y,rr,gray);
   if (!GM||!p.name||gray) return;
+  if (ROLE_S[p.ag]){ const br=Math.max(4.5,rr*.48), bx=x+rr*.78, by=y-rr*.78; ctx.save(); ctx.beginPath(); ctx.arc(bx,by,br,0,7); ctx.fillStyle=ROLE_COL[CHAR_OF[p.ag]]; ctx.fill(); ctx.lineWidth=1; ctx.strokeStyle="#fff"; ctx.stroke();
+    ctx.font=`800 ${Math.round(br*1.25)}px system-ui,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle="#fff"; ctx.fillText(ROLE_S[p.ag],bx,by+br*.08); ctx.restore(); } // 右上にロールの印
   ctx.save(); ctx.font=`700 ${Math.max(7,Math.round(rr*.62))}px system-ui,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="top"; ctx.lineWidth=2.5; ctx.strokeStyle="rgba(0,0,0,.8)"; ctx.fillStyle=p.mine?"#bfe0ff":"#ffc9cc";
   const nm=(p.igl&&p.mine?"★":"")+p.name; if(p.igl&&p.mine) ctx.fillStyle=CALL_COL; ctx.strokeText(nm,x,y+rr+2); ctx.fillText(nm,x,y+rr+2); ctx.restore(); };
 function gameBoot(){
@@ -369,7 +375,7 @@ function hudTick(){
   if (ck) ck.textContent=S.playing?(S.t<0?"準備中":fmtE(Math.max(0,100-S.t))):"";
   if (!S.playing&&!r.mt.done) return;
   const c=S._cr; if(!c||!c.deaths) return;
-  const al=p=>c.deaths[p.id]==null||c.deaths[p.id]>S.t, row=mine=>r.players.filter(p=>!!p.mine===mine).map(p=>`<span class="${al(p)?"":"dead"}" style="color:${mine?"#bfe0ff":"#ffc9cc"}">${faceTok(p.face,mine?MY_TEAMC:OP_TEAMC)}${mine&&p.igl?`<b style="color:${CALL_COL}">★</b>`:""}${esc(p.name)}</span>`).join("");
+  const al=p=>c.deaths[p.id]==null||c.deaths[p.id]>S.t, row=mine=>r.players.filter(p=>!!p.mine===mine).map(p=>`<span class="${al(p)?"":"dead"}" style="color:${mine?"#bfe0ff":"#ffc9cc"}">${faceTok(p.face,mine?MY_TEAMC:OP_TEAMC)}${roleDot(p.ag)}${mine&&p.igl?`<b style="color:${CALL_COL};flex:none;font-size:10px">★</b>`:""}${esc(p.name)}</span>`).join("");
   const h=row(true)+row(false); if(h!==hudTick.h){ hudTick.h=h; $("galive").innerHTML=h; }
 }
 // ---- 作戦の指示（ハーフタイム・タイムアウト）----
