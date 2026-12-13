@@ -481,7 +481,7 @@ function buildCalls(r){
   const pre=why==="コーチの指示"?"コーチの指示だ。":r.eco[me]==="eco"?"今回はエコ、お金を貯める。":why&&!m.includes(why.slice(0,4))?why+"。":"";
   if (m){ macro(-3.4,pre+m); const o=mine.filter(p=>p!==igl); add(-1.6,pk("re",o),pk("re2",["了解","OK、いこう","任せて","了解、合わせる"])); }
   // 撃ち合い
-  const kills=c.kills.slice().sort((a,b)=>a.t-b.t); let first=true; const kc={};
+  const kills=c.kills.slice().sort((a,b)=>a.t-b.t); let first=true; const kc={}; const cnt={cat:"",t:-99};
   for(const k of kills){ const v=byId[k.victim], w=k.killer&&byId[k.killer]; if(!v) continue;
     if (w&&w.mine&&!v.mine){ const left=opp.filter(p=>alive(p,k.t+0.01)).length, loc=locName(k._l);
       const n=kc[w.id]=(kc[w.id]||0)+1;
@@ -489,15 +489,28 @@ function buildCalls(r){
     else if (v.mine&&w&&!w.mine){ const loc=locName(k._w), left=mine.filter(p=>alive(p,k.t+0.01)), el=opp.filter(p=>alive(p,k.t+0.01)).length;
       add(k.t+0.3,v,loc?pk("d"+k.t,[`ごめん、やられた。${loc}に1人`,`${loc}に敵！カバーお願い`]):"ごめん、やられた");
       if (left.length===1&&el>=2) add(k.t+1.6,left[0],`1対${el}…やるしかない`); }
-    first=false; }
+    first=false;
+    // 人数が変わったら、IGLがその状況に合った方針を出す（同じ状況では繰り返さない。続けて出すのは5秒あけてから）
+    { const t=k.t+0.01, mN=mine.filter(p=>alive(p,t)).length, eN=opp.filter(p=>alive(p,t)).length, d=mN-eN, pl=!!(c.plant&&c.plant.t<=k.t), sc=`${mN}対${eN}`;
+      const cat=!mN||!eN||mN===1?"":eN===1?"last":d>=2?"adv":d<=-2?"dis":d===1?"up":d===-1?"down":"even";
+      if (cat&&cat!==cnt.cat&&(k.t-cnt.t>=5||cat==="last"||cat==="dis"||cat==="adv")){ cnt.cat=cat; cnt.t=k.t; let m2="";
+        if (cat==="last") m2=`あと1人。${mN}人で囲め、1人で行くな`;
+        else if (cat==="even") m2=`${sc}、五分だ。次の1人が大事、2人で撃ち合おう`;
+        else if (me==="atk"&&!pl) m2={adv:`${sc}、人数有利。焦らず、まとまって入るぞ`,dis:`${sc}、不利だ。固まって1か所に賭ける`,up:`${sc}、1人有利。落ち着いて進めよう`,down:`${sc}、1人不利。カバーを近くして取り返す`}[cat];
+        else if (me==="atk") m2={adv:`${sc}、守るだけでいい。顔を出すな`,dis:`${sc}、時間を使え。解除の音まで待つ`,up:`${sc}、有利だ。射線を2つ作って待とう`,down:`${sc}、時間は味方だ。無理に撃ち合うな`}[cat];
+        else if (!pl) m2={adv:`${sc}、有利だ。前に出ず、待って撃とう`,dis:`${sc}、不利だ。サイトは捨てて固まる、リテイクで勝負`,up:`${sc}、1人有利。持ち場を守って情報を出して`,down:`${sc}、1人不利。寄りを早く、1人で撃ち合うな`}[cat];
+        else m2={adv:`${sc}、人数で押す。同時に入って解除だ`,dis:`${sc}、厳しい。合わせて一気に行くしかない`,up:`${sc}、有利だ。スキルを合わせて入ろう`,down:`${sc}、時間がない。1人が解除、残りはカバー`}[cat];
+        macro(k.t+1.1,m2); } }
+  }
   // ボム
   if (c.plant){ const s=Object.keys(SITE_POS).sort((a,b)=>Math.hypot(SITE_POS[a].x-c.plant.x,SITE_POS[a].y-c.plant.y)-Math.hypot(SITE_POS[b].x-c.plant.x,SITE_POS[b].y-c.plant.y))[0], t=c.plant.t;
-    if (me==="atk"){ const sy=(c.says||[]).find(x=>x.s==="ボム設置"); add(t+0.2,sy&&byId[sy.id]||mine.find(p=>alive(p,t)),`${s}に設置した！`); macro(t+1.8,"設置後は引いて守る。解除の音を聞こう"); }
+    if (me==="atk"){ const sy=(c.says||[]).find(x=>x.s==="ボム設置"); add(t+0.2,sy&&byId[sy.id]||mine.find(p=>alive(p,t)),`${s}に設置した！`); const mN=mine.filter(p=>alive(p,t)).length, eN=opp.filter(p=>alive(p,t)).length;
+      macro(t+1.8,mN>eN?`設置した。${mN}対${eN}、引いて射線を組んで待つ`:mN<eN?`設置した。${mN}対${eN}、隠れて時間を使え`:"設置後は引いて守る。解除の音を聞こう"); }
     else add(t+0.2,pk("pl",mine.filter(p=>alive(p,t))),`${s}に設置された！`); }
   // 選手のひとこと（シミュレーターの中の声）。行き先の変更はIGLのコールとして下でまとめて出す
   const seen={};
   for(const s of c.says||[]){ const p=byId[s.id]; if(!p||!p.mine||s.s==="ボム設置") continue; if(seen[s.s]!=null&&s.t-seen[s.s]<6) continue; seen[s.s]=s.t;
-    if (s.s==="リテイク") macro(s.t,"リテイクいくぞ。合わせて入る");
+    if (s.s==="リテイク"){ const mN=mine.filter(p=>alive(p,s.t)).length, eN=opp.filter(p=>alive(p,s.t)).length; macro(s.t,mN>eN?`リテイクいくぞ。${mN}対${eN}、数で押し切る`:mN<eN?`リテイクいくぞ。${mN}対${eN}、スキルを全部使って合わせる`:"リテイクいくぞ。合わせて入る"); }
     else if (s.s==="セーブ") macro(s.t,"このラウンドは捨てる。武器を持ち帰れ");
     else if (s.s==="下がる") macro(s.t,"いったん引いて組み直す");
     else if (SAY_JA[s.s]) add(s.t,p,SAY_JA[s.s]); }
