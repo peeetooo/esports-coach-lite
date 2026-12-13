@@ -5565,10 +5565,10 @@ body.gmatch #gbot{display:flex}
 .gbig{font-size:54px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;line-height:1.1}.gbig u{text-decoration:none;color:var(--faint);font-size:32px;margin:0 10px}
 .gwin{color:#4ade80}.glose{color:#ff7a7f}
 .gcenter{text-align:center}
-#gcalls{position:absolute;left:6px;right:6px;bottom:6px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none}
-.gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.9);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:4px 12px 4px 5px;font-size:13px;font-weight:700;line-height:1.3;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
-.gcall .gface{width:26px;height:26px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
-.gcall.igl{background:linear-gradient(90deg,rgba(92,68,4,.96),rgba(38,30,8,.94));border-left-color:${CALL_COL};color:#fff0bd;font-size:14px;box-shadow:0 0 0 1px ${CALL_COL}88,0 4px 14px #0008;padding-top:6px;padding-bottom:6px}
+#gcalls{position:absolute;left:4px;right:4px;bottom:3px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
+.gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.82);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:2px 10px 2px 4px;font-size:12px;font-weight:700;line-height:1.25;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
+.gcall .gface{width:22px;height:22px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
+.gcall.igl{background:linear-gradient(90deg,rgba(92,68,4,.96),rgba(38,30,8,.94));border-left-color:${CALL_COL};color:#fff0bd;box-shadow:0 0 0 1px ${CALL_COL}88}
 .gcall.igl b{color:${CALL_COL}}.gcall em{font-style:normal;font-size:9px;font-weight:800;background:${CALL_COL};color:#1a1403;border-radius:4px;padding:1px 4px;flex:none}
 .gigl{display:inline-block;margin-left:6px;font-size:9px;font-weight:800;background:${CALL_COL};color:#1a1403;border-radius:4px;padding:1px 5px;vertical-align:middle}
 @keyframes gcin{from{transform:translateX(-105%);opacity:0}to{transform:none;opacity:1}}
@@ -5892,7 +5892,7 @@ function buildCalls(r){
         else if (me==="atk") m2={adv:`${sc}、守るだけでいい。顔を出すな`,dis:`${sc}、時間を使え。解除の音まで待つ`,up:`${sc}、有利だ。射線を2つ作って待とう`,down:`${sc}、時間は味方だ。無理に撃ち合うな`}[cat];
         else if (!pl) m2={adv:`${sc}、有利だ。前に出ず、待って撃とう`,dis:`${sc}、不利だ。サイトは捨てて固まる、リテイクで勝負`,up:`${sc}、1人有利。持ち場を守って情報を出して`,down:`${sc}、1人不利。寄りを早く、1人で撃ち合うな`}[cat];
         else m2={adv:`${sc}、人数で押す。同時に入って解除だ`,dis:`${sc}、厳しい。合わせて一気に行くしかない`,up:`${sc}、有利だ。スキルを合わせて入ろう`,down:`${sc}、時間がない。1人が解除、残りはカバー`}[cat];
-        macro(k.t+1.1,m2); } }
+        macro(k.t+1.1,m2); out[out.length-1].cnt=1; } }
   }
   // ボム
   if (c.plant){ const s=Object.keys(SITE_POS).sort((a,b)=>Math.hypot(SITE_POS[a].x-c.plant.x,SITE_POS[a].y-c.plant.y)-Math.hypot(SITE_POS[b].x-c.plant.x,SITE_POS[b].y-c.plant.y))[0], t=c.plant.t;
@@ -5913,14 +5913,17 @@ function buildCalls(r){
     if (c.pick) macro(c.pick.t+0.8,c.pick.fast?"人数有利だ。今すぐ入る！":`${c.pick.site}が手薄になった。${c.pick.site}へ切り替え！`);
     if (c.group) macro(c.group.t,c.group.site!==c.group.from?`人数不利だ。固まって${c.group.site}へ行く`:`人数不利だ。固まって入るぞ`);
     if (c.react) macro(c.react.t,`${c.react.site}へ行く！`); }
-  return out.sort((a,b)=>a.t-b.t);
+  out.sort((a,b)=>a.t-b.t);
+  // IGLのコールが続いて画面をふさがないように：人数のコールは、ほかのIGLコールの前後4秒以内なら出さない。人数のコール同士も6秒あける
+  let lastCnt=-99; return out.filter(c=>{ if(!c.cnt) return true; if(c.t-lastCnt<6||out.some(o=>o!==c&&o.macro&&!o.cnt&&Math.abs(o.t-c.t)<4)) return /^あと1人/.test(c.s)&&(lastCnt=c.t,true); lastCnt=c.t; return true; });
 }
 function showCall(c){
   const box=$("gcalls"), e=document.createElement("div"); e.className="gcall"+(c.macro?" igl":"");
   e.innerHTML=`${faceTok(c.p.face,c.macro?CALL_COL:MY_TEAMC)}<b>${esc(c.p.name)}</b>${c.macro?`<em>${c.sub?"IGL代理":"IGL"}</em>`:""}<span>${esc(c.s)}</span>`;
+  if (c.macro) [...box.querySelectorAll(".igl")].forEach(x=>x.remove()); // IGLのコールは同時に1つだけ（新しいものに入れ替える）
   box.appendChild(e);
-  while(box.children.length>3){ const old=[...box.children].find(x=>!x.classList.contains("igl"))||box.firstChild; if(old===e) box.firstChild.remove(); else old.remove(); } // 一度に出すのは3つまで。IGLのコールを優先して残す
-  const life=(c.macro?5200:3200)/Math.sqrt(S.speed||1); setTimeout(()=>{ e.classList.add("out"); setTimeout(()=>e.remove(),380); },life);
+  while(box.children.length>2){ const old=[...box.children].find(x=>!x.classList.contains("igl"))||box.firstChild; if(old===e) box.firstChild.remove(); else old.remove(); } // 一度に出すのは2つまで。IGLのコールを優先して残す
+  const life=(c.macro?3800:2600)/Math.sqrt(S.speed||1); setTimeout(()=>{ e.classList.add("out"); setTimeout(()=>e.remove(),380); },life);
 }
 function callTick(){
   const r=GM.r; if(!S.playing||r.mt.done) return;
