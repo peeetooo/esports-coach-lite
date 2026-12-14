@@ -5459,7 +5459,7 @@ const STAGES=[
 const KO_ROUND=["準々決勝","準決勝","決勝"];
 const QP=new URLSearchParams(location.search);
 // 能力値が撃ち合いに効く強さ。grow＝自チームの能力の伸び（1で元のまま。上がった量にかけ、端数は確率で切り上げ）、abP＝段階に届いた時に普通能力を覚える確率、spWake＝SSに届いた時に特殊能力に目覚める確率（?gk= で検査用に変えられる）
-const GK=Object.assign({aimE:0.018,formVar:0.12,condLo:0.88,grow:0.6,abP:0.25,spWake:0.2},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
+const GK=Object.assign({aimE:0.018,formVar:0.12,condLo:0.88,grow:0.5,abP:0.25,spWake:0.2},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
 
 let G=null;   // セーブされる進行状況
 let GM=null;  // 進行中の試合（セーブしない）
