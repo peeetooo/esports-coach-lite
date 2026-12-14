@@ -5724,7 +5724,7 @@ body.gmatch #gbot{display:flex}
 .gfoot{display:flex;justify-content:center;gap:18px}.gfoot button{background:none;border:none;color:var(--muted);font-size:12px;padding:4px 8px}
 .gdet{display:grid;gap:6px}.gdet>div{display:grid;grid-template-columns:70px 34px 1fr;align-items:center;gap:8px;font-size:13px}.gdet .gr{font-size:16px}
 .gvs .pw .gr{font-size:30px}.gcand u .gr{font-size:24px}.gcand .gst .gr{font-size:14px}
-.fit .gopp{padding:3px 0}.gopp .v .gr{font-size:13px;margin-left:2px}
+.fit .gopp{padding:3px 0}.gscroll{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:7px;-webkit-overflow-scrolling:touch}.fit .gscroll .gopp{padding:2px 0}.gscroll h2{margin:0 0 2px}.gopp .v .gr{font-size:13px;margin-left:2px}
 #gconf{position:fixed;inset:0;z-index:99;pointer-events:none;display:none}
 #gfx.rk,#gfx.ab{gap:14px;background:radial-gradient(80% 50% at 50% 40%,#3a2c0acc,#080a0ef2 70%)}#gfx.ab{background:radial-gradient(80% 50% at 50% 40%,#3b1f6acc,#080a0ef2 70%)}#gfx.ab1{background:radial-gradient(80% 50% at 50% 40%,#0f3458cc,#080a0ef2 70%)}#gfx.ab1 .abh{color:#7cc8ff;text-shadow:0 0 18px #3aa0ff}#gfx.ab1 .abf .gface{box-shadow:0 0 26px #3aa0ff}#gfx.ab1 .abn2{text-shadow:0 0 16px #7cc8ff}#gfx.ab2{background:radial-gradient(80% 50% at 50% 40%,#5a3e08dd,#080a0ef2 70%)}#gfx.ab2 .abh{color:#f5c14b;font-size:34px;text-shadow:0 0 22px #ff9d3c}#gfx.ab2 .abf .gface{box-shadow:0 0 36px #f5c14b}#gfx.ab2 .abn2{color:#ffe28a;text-shadow:0 0 20px #f5c14b}
 .rkh{font-size:30px;font-weight:800;color:var(--acc);letter-spacing:.06em;animation:gzoom .5s cubic-bezier(.2,1.6,.4,1);text-shadow:0 0 18px #f5c14b88}.rkh.big{font-size:38px;animation:gzoom .5s cubic-bezier(.2,1.6,.4,1),gshake .5s .1s}
@@ -5825,6 +5825,8 @@ const CARDS={shoot:{n:"射撃練習",d:"全員のエイム+1",s:"aim",v:1,c:-3},
   scrim:{n:"練習試合",d:"全員の全能力+1、かなり疲れる",c:-12},solo:{n:"個人特訓",d:"1人を選んで得意を+4、調子も上がる",c:-2},rest:{n:"休養",d:"体調+18、不調の選手が戻る",c:18}};
 // 数字が大きいカードほど練習が濃い（進むマスが多い分、1回の効果が大きい）。端数は確率で切り上げ
 const CARD_M=[0,1,1.3,1.6,2];
+// 実際に進めるマス数（試合マスで止まるので、数字が残りマスより大きくても効果は進んだ分だけ）
+const stepsOf=c=>Math.max(1,Math.min(c.n,BOARD_N-1-G.pos));
 const amtTxt=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return x-f>0.01?`${f}〜${f+1}`:`${f}`; };
 const amtRoll=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
 const cardDesc=c=>{ const n=c.n, k=c.k; return k==="shoot"?`全員のエイム ${upTxt(1,n)}`:k==="tactic"?`全員の立ち回り ${upTxt(2,n)}`:k==="skill"?`全員のスキル ${upTxt(2,n)}`:k==="mental"?`全員のメンタル ${upTxt(2,n)}`:k==="scrim"?`全能力 ${upTxt(1,n)}　体調 ↓↓`:k==="solo"?`1人の得意 ${upTxt(4,n)}`:`体調 +${Math.round(18*CARD_M[n])}`; };
@@ -5980,7 +5982,7 @@ function hub(delta,msg){
     <div class="gcard gbd"><div class="gptr">${G.pos<0?`<b style="grid-column:1/5;justify-self:start">▶ ここからスタート</b>`:`<b style="grid-column:${G.pos+1}">今ここ<br>▼</b>`}</div>
       <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div></div>
     <div class="gcard glog gmsg">${msg||(end?"試合の日です。準備はいいですか？":"カードを1枚選んでください。選んだ練習をして、数字の分だけ進みます。")}</div>
-    ${end?`<button class="gbtn pri" id="gGo">試合へ<small>${esc(op.name)} 戦</small></button>`:`<div class="grow2 ghand">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}</b><small>${cardDesc(c)}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>`}
+    ${end?`<button class="gbtn pri" id="gGo">試合へ<small>${esc(op.name)} 戦</small></button>`:`<div class="grow2 ghand">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}</b><small>${cardDesc({...c,n:stepsOf(c)})}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>`}
     ${playerRows(G.players,delta)}
     ${(G.bench||[]).length?`<div class="gbench"><span>ベンチ</span>${G.bench.map((p,j)=>`<button data-bj="${j}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")}${roleDot(p.ag)}${esc(p.name)}</button>`).join("")}</div>`:""}
     <div class="gfoot"><button id="gSnd">音：${G.mute?"OFF":"ON"}</button><button id="gHelp">使い方</button><button id="gTitle">タイトルへ</button></div>`,true);
@@ -6010,7 +6012,7 @@ function playCard(hi){
 }
 const soloStat=p=>STATS.map(x=>x[0]).sort((a,b)=>p[b]-p[a])[0];
 function doCard(hi,idx){
-  const c=G.hand[hi], C=CARDS[c.k], d=[], from=G.pos; let msg="";
+  const c0=G.hand[hi], c={...c0,n:stepsOf(c0)}, C=CARDS[c.k], d=[], from=G.pos; let msg="";
   if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n))); for(const q of G.bench||[]) q[C.s]=clamp(q[C.s]+growAmt(amtRoll(C.v,c.n)),1,99); msg=`${C.n}をしました。`; }
   else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,amtRoll(1,c.n)); }); for(const q of G.bench||[]) for(const [k] of STATS) q[k]=clamp(q[k]+growAmt(1),1,99); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
   else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),amtRoll(4,c.n)); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
@@ -6025,14 +6027,15 @@ function doCard(hi,idx){
   gsave();
   const go=()=>{ if (t==="event") return gameEvent(d,msg); if (t==="sp") return spSquare(d,msg); hub(d,msg); };
   if (AUTO) return go();
-  cardFx(c,from,G.pos,t,go);
+  cardFx(c0,from,G.pos,t,go,c.n);
 }
 // カードを使った時の演出：カード名 → コマがマスを進む → 止まったマスを大きく見せる。タップで飛ばせる
-function cardFx(c,from,to,t,done){
+function cardFx(c,from,to,t,done,eff){
+  eff=eff||c.n;
   let e=$("gfx"); if(!e){ e=document.createElement("div"); e.id="gfx"; document.body.appendChild(e); }
   const timers=[], T=(f,ms)=>timers.push(setTimeout(f,ms)); let fin=false;
   const end=()=>{ if(fin) return; fin=true; timers.forEach(clearTimeout); e.classList.remove("on"); e.onclick=null; done(); };
-  e.innerHTML=`<div class="fxc"><u>${c.n}</u><b>${CARDS[c.k].n}</b>${c.n>1?`<i class="gmul">効果 ×${CARD_M[c.n]}</i>`:""}</div>
+  e.innerHTML=`<div class="fxc"><u>${c.n}</u><b>${CARDS[c.k].n}</b>${eff<c.n?`<i class="gmul">${eff}マスで試合の日 → 効果 ×${CARD_M[eff]}</i>`:c.n>1?`<i class="gmul">効果 ×${CARD_M[c.n]}</i>`:""}</div>
     <div class="gboard fxb">${G.board.map((x,i)=>`<i class="${i<=from?"past":""} ${x}" data-q="${i}" style="background:${SQ[x].c}">${SQ[x].i}</i>`).join("")}</div>
     <div class="fxs" id="gfxs"></div><small>タップで飛ばす</small>`;
   e.classList.add("on"); e.onclick=end; sfx("tap");
@@ -6097,11 +6100,11 @@ function preMatch(){
   const a=k=>op.players.reduce((s,p)=>s+p[k],0)/5, bj=STATS.slice().sort((x,y)=>(a(y[0])-myAvg[y[0]])-(a(x[0])-myAvg[x[0]]))[0][1], wj=STATS.slice().sort((x,y)=>(a(x[0])-myAvg[x[0]])-(a(y[0])-myAvg[y[0]]))[0][1];
   const row=(p,col,igl)=>`<div class="gopp">${faceTok(p.face,col,"s")}<span class="n">${roleDot(p.ag)}${esc(p.name)}${igl?`<i style="color:${CALL_COL};font-style:normal">★</i>`:""}</span>${STATS.map(([k,ja])=>`<span class="v">${ja[0]}${grHtml(p[k])}</span>`).join("")}</div>`;
   screen(`<h2 class="gcenter">${st.name} ${st.ko?KO_ROUND[G.mi]:`第${G.mi+1}戦`}</h2>
-    <div class="gcard"><div class="gvs"><div class="me"><div class="n">${esc(G.team)}</div><div class="pw">${grHtml(avgOf(G.players))}</div></div><u>VS</u><div class="op r"><div class="n">${esc(op.name)}</div><div class="pw">${grHtml(op.p)}</div></div></div></div>
+    <div class="gscroll"><div class="gcard"><div class="gvs"><div class="me"><div class="n">${esc(G.team)}</div><div class="pw">${grHtml(avgOf(G.players))}</div></div><u>VS</u><div class="op r"><div class="n">${esc(op.name)}</div><div class="pw">${grHtml(op.p)}</div></div></div></div>
     <div class="gcard"><h2 style="color:${MY_TEAMC}">${esc(G.team)}</h2>${G.players.map((p,i)=>row(p,MY_TEAMC,i===iglIdx())).join("")}</div>
     <div class="gcard"><h2 style="color:${OP_TEAMC}">${esc(op.name)}</h2>${op.players.map((p,i)=>row(p,OP_TEAMC,i===op.igl)).join("")}</div>
-    <p class="glog gcenter">相手は${bj}が強みです。${wj}はこちらに分があります。</p>
-    <div style="flex:1"></div><button class="gbtn pri" id="gStart">試合を始める</button>`,true);
+    <p class="glog gcenter">相手は${bj}が強みです。${wj}はこちらに分があります。</p></div>
+    <button class="gbtn pri" id="gStart">試合を始める</button>`,true);
   $("gStart").onclick=startMatch;
 }
 function mkGM(my,op,cond,side){
