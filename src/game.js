@@ -52,12 +52,21 @@ const PTYPES=[{n:"エイム型",d:"撃ち合いに強い。判断と精神面は
   {n:"スキル職人",d:"スキルの使い方がうまい",m:{skill:14,aim:-3}},
   {n:"鉄のメンタル",d:"不利な場面でも崩れない",m:{mental:16,aim:-2}},
   {n:"バランス型",d:"穴がなく安定している",m:{aim:2,sense:2,skill:2,mental:2}}];
+// 性格：選手同士の相性とコールの口調が変わる。相性の良し悪しでチームの雰囲気の落ち着く先が決まる
+const PERS={hot:{n:"熱血",d:"声が大きく、勢いでチームを引っぱる"},cool:{n:"冷静",d:"口数は少ないが、いつも落ち着いている"},joker:{n:"お調子者",d:"場を明るくする。まじめな話は苦手"},serious:{n:"真面目",d:"練習熱心で礼儀正しい"},free:{n:"マイペース",d:"周りに流されず、自分のリズムで動く"}};
+const CHEM_GOOD=[["hot","joker"],["cool","serious"],["free","joker"],["hot","serious"],["cool","free"]], CHEM_BAD=[["hot","cool"],["serious","joker"],["free","serious"]];
+const chemOf=(a,b)=>{ if(!a.per||!b.per) return 0; const h=L=>L.some(([x,y])=>(x===a.per&&y===b.per)||(x===b.per&&y===a.per)); return h(CHEM_GOOD)?1:h(CHEM_BAD)?-1:0; };
+function chemPairs(ps){ const g=[],b=[]; for(let i=0;i<ps.length;i++) for(let j=i+1;j<ps.length;j++){ const c=chemOf(ps[i],ps[j]); if(c>0) g.push([i,j]); else if(c<0) b.push([i,j]); } return {g,b,v:g.length-b.length}; }
+const moodBase=()=>clamp(50+5*chemPairs(G.players).v,20,80);
+const moodOf=()=>G.mood==null?(G.mood=moodBase()):G.mood;
+const addMood=v=>{ G.mood=clamp(moodOf()+v,0,100); };
+const MOOD_JA=m=>m>=75?"最高":m>=60?"良い":m>=40?"普通":m>=25?"ぎくしゃく":"最悪";
 function newGame(teamName){
   const names=NAME_POOL.slice().sort(()=>Math.random()-0.5), usedF=new Set(); let ni=0;
   const faceFor=ag=>{ let i; do{ i=CHAR_OF[ag]*8+rnd(0,7); }while(usedF.has(i)); usedF.add(i); return {s:2,i}; };
   const bonus={blitz:{aim:8},echo:{sense:8},haze:{skill:8},volt:{aim:4,skill:4},lock:{mental:8}};
   const chs=pickChars(()=>Math.random());
-  const cands=AGK.map(ag=>PTYPES.slice().sort(()=>Math.random()-0.5).slice(0,3).map(ty=>{ const p={ag,name:names[ni++],face:faceFor(ag),ch:chs[ag],type:ty.n}; for(const [k] of STATS) p[k]=33+rnd(-3,3)+(bonus[ag][k]||0)+(ty.m[k]||0); return p; }));
+  const cands=AGK.map(ag=>PTYPES.slice().sort(()=>Math.random()-0.5).slice(0,3).map(ty=>{ const p={ag,name:names[ni++],face:faceFor(ag),ch:chs[ag],type:ty.n,per:pick(Object.keys(PERS))}; for(const [k] of STATS) p[k]=33+rnd(-3,3)+(bonus[ag][k]||0)+(ty.m[k]||0); return p; }));
   G={v:1,team:teamName||"マイチーム",players:[],draft:cands,cond:80,stage:0,mi:0,rec:[],pl:2,retry:1,phase:"draft",hist:[]};
   gsave();
 }
@@ -67,9 +76,9 @@ function draftScreen(){
   G.phase="draft"; gsave(); const ag=AGK[n], same=AGK.slice(0,n).filter(a=>ROLE_JA[a]===ROLE_JA[ag]).length;
   screen(`<div class="gtop"><b>選手の獲得</b><span>${n+1} / 5人目</span></div>
     <div class="gcard"><p>${roleChip(ag)}　${ROLE_JA[ag]}${same?"（2人目）":""}を1人選んでください。</p>
-      <p class="glog" style="margin-top:4px">総合力は近いので、どの能力を伸ばしたチームにするかで選びます。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
+      <p class="glog" style="margin-top:4px">総合力は近いので、どの能力を伸ばしたチームにするかで選びます。性格には相性があり（◎は合う、✕はぶつかる）、チームの雰囲気に効きます。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
       ${n?`<div class="glineup" style="margin-top:8px">${G.players.map(p=>faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")).join("")}</div>`:""}</div>
-    ${G.draft[n].map((p,i)=>{ const ty=PTYPES.find(t=>t.n===p.type); return `<button class="gbtn gcand" data-i="${i}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]])}<span><b>${esc(p.name)}</b><em>${p.type}</em><small>${ty?ty.d:""}</small></span><u>${Math.round(rating(p))}</u></span>
+    ${G.draft[n].map((p,i)=>{ const ty=PTYPES.find(t=>t.n===p.type); return `<button class="gbtn gcand" data-i="${i}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]])}<span><b>${esc(p.name)}</b><em>${p.type}</em><em style="color:#9fd0ff">${PERS[p.per].n}</em><small>${ty?ty.d:""}${n?`　相性 ${(()=>{ const g=G.players.filter(q=>chemOf(p,q)>0).length, b=G.players.filter(q=>chemOf(p,q)<0).length; return (g?`◎${g}人`:"")+(b?` ✕${b}人`:"")||"ふつう"; })()}`:""}</small></span><u>${Math.round(rating(p))}</u></span>
       <span class="gst">${STATS.map(([k,ja])=>`<div>${ja}<b>${p[k]}</b></div>`).join("")}</span></button>`; }).join("")}
     <div style="flex:1"></div><button class="gbtn sm" id="gTitle" style="background:none;border:none;color:var(--muted)">タイトルへ戻る</button>`);
   $("gTitle").onclick=titleScreen;
@@ -86,12 +95,13 @@ function gameTrait(p,r,b,f){
   const ab=st.ab||[], has=k=>ab.includes(k), n=r.mt.n, atk=p.team==="atk";
   const cond=T===GM.me?GM.cond+6*GM.my.players.filter(x=>(x.ab||[]).includes("mood")).length:75, cm=GK.condLo+(1-GK.condLo)*Math.min(1,cond/70);
   const abK=(1+0.025*clamp(st.form||0,-2,2))*(has("entry")&&atk?1.05:1)*(has("anchor")&&!atk?1.05:1)*(has("late")&&n>=10?1.05:1)*(has("pistol")&&(n===1||n===13)?1.1:1); // 調子と特殊能力
-  let form=1-GK.formVar*(1-st.mental/100)*h01(f+"form");
+  const moodK=T===GM.me?((GM.mood??50)-50)/50:0, mEff=clamp(st.mental+10*moodK,1,99); // 雰囲気：良いとメンタルが底上げされ、撃ち合いも少し良くなる
+  let form=1-GK.formVar*(1-mEff/100)*h01(f+"form");
   if (T===GM.me&&GM.boostN===r.mt.n) form*=1.04; // タイムアウト明けの1ラウンドは集中している
   if (has("calm")) form=Math.max(form,1);
-  return { aim:Math.exp(GK.aimE*(rating(st)-50))*cm*abK, form,
+  return { aim:Math.exp(GK.aimE*(rating(st)-50))*cm*abK*(1+0.03*moodK), form,
            rx:clamp(0.85-0.006*st.sense-(has("react")?0.12:0),0.15,0.85), eager:st.sense<45&&h01(b+"eager")<0.4, hes:h01(f+"hes")*clamp(1-st.sense/120,0.2,1),
-           dk:clamp(0.8+0.004*oppSkill,0.7,1.3), men:has("clutch")?1:st.mental/100 };
+           dk:clamp(0.8+0.004*oppSkill,0.7,1.3), men:has("clutch")?1:mEff/100 };
 }
 
 // ---- 作戦の指示をシミュレーターの作戦選びに反映 ----
@@ -209,6 +219,16 @@ body.gmatch #gbot{display:flex}
 .gcardbtn{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;align-items:center;padding:10px 8px}.gcardbtn u{grid-row:span 3;text-decoration:none;font-size:32px;font-weight:800;color:var(--acc);width:30px;text-align:center}
 .gcardbtn b{font-size:14px}.gmul{font-style:normal;font-size:10px;font-weight:800;margin-left:5px;padding:1px 5px;border-radius:4px;background:var(--acc);color:#16130a;vertical-align:middle}.gcardbtn small{margin:0}.gcardbtn em{font-style:normal;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;color:#fff;justify-self:start}
 .gabs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;font-size:10px;font-weight:800}.gabs span{padding:1px 7px;border-radius:999px;background:#0b0d11;color:var(--muted)}.gabs .ab{background:#8a4be033;color:#c9a8ff}
+#gfx{position:fixed;inset:0;z-index:90;background:#080a0eee;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px}#gfx.on{display:flex}#gfx small{color:var(--faint);font-size:11px}
+.fxc{display:flex;align-items:center;gap:14px;animation:gzoom .45s cubic-bezier(.2,1.4,.4,1)}.fxc u{text-decoration:none;font-size:64px;font-weight:800;color:var(--acc);line-height:1}.fxc b{font-size:26px;font-weight:800}
+.fxb{width:min(440px,100%)}.fxb i.hop{animation:ghop .23s ease-out}
+.fxs{height:92px;display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0}.fxs.on{opacity:1;animation:gzoom .4s cubic-bezier(.2,1.5,.4,1)}.fxs i{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;font-style:normal;font-size:28px;font-weight:800;color:#fff}.fxs b{font-size:20px}
+@keyframes gzoom{from{transform:scale(.4);opacity:0}to{transform:none;opacity:1}}@keyframes ghop{0%{transform:translateY(-14px) scale(1.3)}100%{transform:scale(1.18)}}
+#gmodal.open>div{animation:gup .28s cubic-bezier(.2,.9,.3,1)}@keyframes gup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.gevh{display:flex;align-items:center;gap:8px;margin:-16px -14px 12px;padding:10px 14px;border-radius:18px 18px 0 0;font-weight:800;font-size:13px;color:#fff;letter-spacing:.08em}.gevh i{font-style:normal;width:24px;height:24px;border-radius:8px;background:#0003;display:grid;place-items:center;animation:gzoom .5s cubic-bezier(.2,1.6,.4,1)}
+.gst b.up{animation:gflash 1.2s ease-out}.gst b.up small{display:inline-block;animation:gpop .7s cubic-bezier(.2,1.6,.4,1)}@keyframes gflash{0%{text-shadow:0 0 12px #4ade80;transform:scale(1.25)}100%{text-shadow:none;transform:none}}@keyframes gpop{0%{transform:translateY(8px) scale(.3);opacity:0}100%{transform:none;opacity:1}}
+.gst b{display:inline-block}
+.gopp{display:grid;grid-template-columns:auto 1fr repeat(4,auto);align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--line);font-size:11px}.gopp:first-of-type{border-top:none}.gopp .n{font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;display:flex;align-items:center;gap:3px}.gopp .v{color:var(--muted);white-space:nowrap}.gopp .v b{margin-left:2px;color:var(--text);font-size:13px}.gopp .v.hi b{color:#ff7a7f}.gopp .v.lo b{color:#4ade80}
 #gcalls{position:absolute;left:4px;right:4px;bottom:3px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
 .gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.82);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:2px 10px 2px 4px;font-size:12px;font-weight:700;line-height:1.25;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
 .gcall .gface{width:22px;height:22px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
@@ -307,7 +327,7 @@ const addCond=v=>{ G.cond=clamp(G.cond+v,0,100); };
 function playerRows(ps,delta){
   return ps.map((p,i)=>`<div class="gpl"><div class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]])}<div><div class="nm">${esc(p.name)}${ps===G.players&&i===iglIdx()?`<span class="gigl">IGL</span>`:""}</div>${roleChip(p.ag)}</div></div>
     <div class="gst">${STATS.map(([k,ja])=>{ const d=delta&&delta[i]&&delta[i][k]; return `<div>${ja}<b class="${d>0?"up":d<0?"dn":""}">${p[k]}${d?`<small>${d>0?"+":""}${d}</small>`:""}</b></div>`; }).join("")}</div>
-    <div class="gabs"><span style="color:${FORM_COL[formOf(p)+2]}">${FORM_JA[formOf(p)+2]}</span>${p.type?`<span>${p.type}</span>`:""}${(p.ab||[]).map(k=>`<span class="ab">${ABIL[k].n}</span>`).join("")}</div></div>`).join("");
+    <div class="gabs"><span style="color:${FORM_COL[formOf(p)+2]}">${FORM_JA[formOf(p)+2]}</span>${p.type?`<span>${p.type}</span>`:""}${p.per?`<span style="color:#9fd0ff">${PERS[p.per].n}</span>`:""}${(p.ab||[]).map(k=>`<span class="ab">${ABIL[k].n}</span>`).join("")}</div></div>`).join("");
 }
 function hub(delta,msg){
   G.phase="hub"; if(!G.board) newBoard(); gsave(); if(AUTO) return;
@@ -317,7 +337,9 @@ function hub(delta,msg){
   screen(`<div class="gtop"><b>${esc(G.team)}</b><span>${st.sub}「${st.name}」${st.ko?KO_ROUND[G.mi]:`第${G.mi+1}戦`}</span><span class="gdots">${dots}</span></div>
     <div class="gcard"><div class="gvs"><div class="me"><div class="n">${esc(G.team)}</div><div class="pw">${my}</div></div><u>VS</u><div class="op r"><div class="n">${esc(op.name)}</div><div class="pw">${op.p}</div></div></div>
       <div class="gcond ${condCls(G.cond)}" style="margin-top:6px">体調<span class="gbar"><i style="width:${G.cond}%"></i></span><span>${G.cond}</span></div>
-      ${G.cond<70?`<p class="glog" style="margin-top:4px">体調が70を下回ると、試合で全員の動きが鈍ります。</p>`:""}</div>
+      ${G.cond<70?`<p class="glog" style="margin-top:4px">体調が70を下回ると、試合で全員の動きが鈍ります。</p>`:""}
+      <div class="gcond ${condCls(moodOf()+10)}" style="margin-top:6px">雰囲気<span class="gbar"><i style="width:${moodOf()}%"></i></span><span>${MOOD_JA(moodOf())}</span></div>
+      ${(()=>{ const c=chemPairs(G.players), f=L=>L.map(([i,j])=>`${nm(i)}と${nm(j)}`).join("、"); return (c.g.length||c.b.length)?`<p class="glog" style="margin-top:4px">${c.g.length?`<b style="color:#4ade80">◎ 息が合う</b> ${f(c.g)}<br>`:""}${c.b.length?`<b style="color:#ff7a7f">✕ ぶつかりやすい</b> ${f(c.b)}<br>`:""}雰囲気が良いと試合で粘り強くなり、悪いと崩れやすくなります。</p>`:""; })()}</div>
     <div class="gcard"><h2>試合までの道のり${st.ko?"（負けたら敗退）":"（3戦中2勝で突破）"}</h2>
       <div class="gptr">${G.pos<0?`<b style="grid-column:1/5;justify-self:start">▶ ここからスタート</b>`:`<b style="grid-column:${G.pos+1}">今ここ<br>▼</b>`}</div>
       <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div>
@@ -341,21 +363,36 @@ function playCard(hi){
 }
 const soloStat=p=>TYPE_STAT[p.type]||STATS.map(x=>x[0]).sort((a,b)=>p[b]-p[a])[0];
 function doCard(hi,idx){
-  const c=G.hand[hi], C=CARDS[c.k], d=[]; let msg="";
+  const c=G.hand[hi], C=CARDS[c.k], d=[], from=G.pos; let msg="";
   if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n)+(TYPE_STAT[p.type]===C.s?1:0))); msg=`${C.n}をしました。`; } // 性格が合う選手は+1多く伸びる
   else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,amtRoll(1,c.n)); }); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
   else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),amtRoll(4,c.n)); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
-  else { G.players.forEach((p,i)=>{ if(formOf(p)<0) addForm(i,1); }); msg="しっかり休んでリフレッシュしました。"; }
+  else { G.players.forEach((p,i)=>{ if(formOf(p)<0) addForm(i,1); }); addMood(3); msg="しっかり休んでリフレッシュしました。"; }
+  addMood(Math.sign(moodBase()-moodOf())*2); // 雰囲気は相性で決まる値へ少しずつ戻る
   addCond(c.k==="rest"?Math.round(18*CARD_M[c.n]):C.c); G.hand[hi]=drawCard(); G.pos=Math.min(BOARD_N-1,G.pos+c.n);
   const t=G.board[G.pos], i=rnd(0,4);
   if (t==="plus"){ const [k,ja]=pick(STATS); G.players.forEach((p,j)=>addStat(d,j,k,1)); addForm(i,1); msg+=`<br><b style="color:${SQ.plus.c}">成長のマス</b>：手ごたえのある1日でした。全員の${ja}が上がり、<b>${nm(i)}</b> は調子を上げました。`; }
-  else if (t==="cond"){ addCond(10); msg+=`<br><b style="color:${SQ.cond.c}">リフレッシュのマス</b>：オフを楽しんで、体調が回復しました。`; }
-  else if (t==="minus"){ if(Math.random()<0.5){ addCond(-8); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：夜更かしする選手が続出。体調が下がりました。`; } else { addForm(i,-1); addStat(d,i,"mental",-1); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：<b>${nm(i)}</b> が調子を崩しました。`; } }
+  else if (t==="cond"){ addCond(10); addMood(5); msg+=`<br><b style="color:${SQ.cond.c}">リフレッシュのマス</b>：オフを楽しんで、体調が回復しました。`; }
+  else if (t==="minus"){ if(Math.random()<0.5){ addCond(-8); addMood(-3); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：夜更かしする選手が続出。体調が下がりました。`; } else { addForm(i,-1); addStat(d,i,"mental",-1); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：<b>${nm(i)}</b> が調子を崩しました。`; } }
   else if (t==="match") msg+="<br>いよいよ試合の日です。";
   gsave();
-  if (t==="event") return gameEvent(d,msg);
-  if (t==="sp") return spSquare(d,msg);
-  hub(d,msg);
+  const go=()=>{ if (t==="event") return gameEvent(d,msg); if (t==="sp") return spSquare(d,msg); hub(d,msg); };
+  if (AUTO) return go();
+  cardFx(c,from,G.pos,t,go);
+}
+// カードを使った時の演出：カード名 → コマがマスを進む → 止まったマスを大きく見せる。タップで飛ばせる
+function cardFx(c,from,to,t,done){
+  let e=$("gfx"); if(!e){ e=document.createElement("div"); e.id="gfx"; document.body.appendChild(e); }
+  const timers=[], T=(f,ms)=>timers.push(setTimeout(f,ms)); let fin=false;
+  const end=()=>{ if(fin) return; fin=true; timers.forEach(clearTimeout); e.classList.remove("on"); e.onclick=null; done(); };
+  e.innerHTML=`<div class="fxc"><u>${c.n}</u><b>${CARDS[c.k].n}</b>${c.n>1?`<i class="gmul">効果 ×${CARD_M[c.n]}</i>`:""}</div>
+    <div class="gboard fxb">${G.board.map((x,i)=>`<i class="${i<=from?"past":""} ${x}" data-q="${i}" style="background:${SQ[x].c}">${SQ[x].i}</i>`).join("")}</div>
+    <div class="fxs" id="gfxs"></div><small>タップで飛ばす</small>`;
+  e.classList.add("on"); e.onclick=end;
+  const sq=i=>e.querySelector(`[data-q="${i}"]`); let at=from;
+  const hop=()=>{ if(at>=0&&sq(at)){ sq(at).classList.remove("now"); sq(at).classList.add("past"); } at++; const q=sq(at); if(q){ q.classList.add("now","hop"); }
+    if (at<to) T(hop,230); else T(()=>{ const b=$("gfxs"); b.innerHTML=`<i style="background:${SQ[t].c};${t==="match"?"color:#111":""}">${SQ[t].i||"・"}</i><b style="color:${t==="match"||t==="none"?"#fff":SQ[t].c}">${t==="none"?"何も起きなかった":t==="match"?"試合の日！":SQ[t].n+"のマス"}</b>`; b.classList.add("on"); T(end,t==="none"?650:1000); },330); };
+  T(hop,650);
 }
 function spSquare(d,msg){
   const opts=[], ks=Object.keys(ABIL);
@@ -363,21 +400,21 @@ function spSquare(d,msg){
   const take=o=>{ const p=G.players[o.i]; (p.ab=p.ab||[]).push(o.k); gsave(); hub(d,msg+`<br><b style="color:${SQ.sp.c}">特訓のマス</b>：<b>${nm(o.i)}</b> が「${ABIL[o.k].n}」を身につけました。`); };
   if (!opts.length) return hub(d,msg);
   if (AUTO) return take(opts[0]);
-  modal(`<h3>特訓のマス</h3><p>コーチがつきっきりで教えます。誰に何を覚えさせますか？（1人3つまで）</p>${opts.map((o,n)=>`<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left">${faceTok(G.players[o.i].face,ROLE_COL[CHAR_OF[G.players[o.i].ag]],"m")}<span>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small></span></button>`).join("")}`);
+  modal(`<div class="gevh" style="background:${SQ.sp.c}"><i>★</i>特訓</div><h3>特訓のマス</h3><p>コーチがつきっきりで教えます。誰に何を覚えさせますか？（1人3つまで）</p>${opts.map((o,n)=>`<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left">${faceTok(G.players[o.i].face,ROLE_COL[CHAR_OF[G.players[o.i].ag]],"m")}<span>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small></span></button>`).join("")}`);
   document.querySelectorAll("#gmbody [data-sp]").forEach(b=>b.onclick=()=>{ closeModal(); take(opts[+b.dataset.sp]); });
 }
 // ---- 練習のあとのイベント ----
 const EVENTS=[
   {t:"ランク戦で絶好調",f:(d,i)=>{ addStat(d,i,"aim",3); return `<b>${nm(i)}</b> がランク戦で連勝。エイムに自信をつけました。`; }},
   {t:"深夜まで動画研究",f:(d,i)=>{ addStat(d,i,"sense",4); G.cond=clamp(G.cond-5,0,100); return `<b>${nm(i)}</b> が強豪チームの試合を朝まで研究。立ち回りが良くなりましたが、少し寝不足です。`; }},
-  {t:"決起集会",f:d=>{ G.players.forEach((p,i)=>addStat(d,i,"mental",1)); G.cond=clamp(G.cond+10,0,100); return "みんなで焼肉に行きました。チームの雰囲気が良くなりました。"; }},
+  {t:"決起集会",f:d=>{ addMood(10); G.players.forEach((p,i)=>addStat(d,i,"mental",1)); G.cond=clamp(G.cond+10,0,100); return "みんなで焼肉に行きました。チームの雰囲気が良くなりました。"; }},
   {t:"新しい連携を発見",f:d=>{ G.players.forEach((p,i)=>addStat(d,i,"skill",2)); return "練習中にスキルの新しい合わせ方が見つかりました。"; }},
   {t:"寝不足",f:d=>{ G.cond=clamp(G.cond-10,0,100); return "夜更かしする選手が続出。コンディションが下がりました。"; }},
   {t:"ファンからの差し入れ",f:(d,i)=>{ addStat(d,i,"mental",3); G.cond=clamp(G.cond+5,0,100); return `<b>${nm(i)}</b> 宛てに応援の手紙と差し入れが届きました。`; }},
   {t:"合同練習の誘い",f:d=>{ G.players.forEach((p,i)=>{ addStat(d,i,"aim",1); addStat(d,i,"sense",1); }); return "ライバルチームと合同練習をしました。良い刺激になりました。"; }},
   {t:"チーム内でケンカ",q:i=>`<b>${nm(i)}</b> と <b>${nm((i+1)%5)}</b> が作戦をめぐって口論になりました。`,c:[
-    ["全員で話し合う",(d,i)=>{ G.players.forEach((p,j)=>addStat(d,j,"mental",2)); G.cond=clamp(G.cond-6,0,100); return "時間をかけて話し合い、チームの結束が強まりました。少し疲れました。"; }],
-    ["そっとしておく",(d,i)=>{ addStat(d,i,"mental",-3); addStat(d,(i+1)%5,"mental",-3); return "わだかまりが残り、2人のメンタルが下がりました。"; }]]},
+    ["全員で話し合う",(d,i)=>{ addMood(8); G.players.forEach((p,j)=>addStat(d,j,"mental",2)); G.cond=clamp(G.cond-6,0,100); return "時間をかけて話し合い、チームの結束が強まりました。少し疲れました。"; }],
+    ["そっとしておく",(d,i)=>{ addMood(-12); addStat(d,i,"mental",-3); addStat(d,(i+1)%5,"mental",-3); return "わだかまりが残り、2人のメンタルが下がりました。"; }]]},
   {t:"スランプ",q:i=>`<b>${nm(i)}</b> が「最近弾が当たらない」と悩んでいます。`,c:[
     ["話を聞いて励ます",(d,i)=>{ addStat(d,i,"mental",4); return `<b>${nm(i)}</b> は気持ちを切り替えられたようです。`; }],
     ["特訓に付き合う",(d,i)=>{ addStat(d,i,"aim",4); G.cond=clamp(G.cond-8,0,100); return `深夜まで特訓。<b>${nm(i)}</b> は感覚を取り戻しましたが、疲れが残りました。`; }]]},
@@ -386,20 +423,23 @@ const EVENTS=[
     ["だましだまし続ける",(d,i)=>{ G.players.forEach((p,j)=>addStat(d,j,"skill",1)); G.cond=clamp(G.cond-6,0,100); return "集中しづらい環境でしたが、練習はやり切りました。"; }]]}
 ];
 const nm=i=>esc(G.players[i].name);
+const EVH=`<div class="gevh" style="background:${SQ.event.c}"><i>？</i>出来事</div>`;
 function gameEvent(d,msg){
   const ev=pick(EVENTS), i=rnd(0,4);
   if (AUTO){ if(ev.c) pick(ev.c)[1](d,i); else ev.f(d,i); return hub(d,msg); }
-  if (!ev.c){ const tx=ev.f(d,i); gsave(); modal(`<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; return; }
-  modal(`<h3>${ev.t}</h3><p>${ev.q(i)}</p>${ev.c.map((c,k)=>`<button class="gbtn sm" data-c="${k}">${c[0]}</button>`).join("")}`);
-  document.querySelectorAll("#gmbody [data-c]").forEach(b=>b.onclick=()=>{ const tx=ev.c[+b.dataset.c][1](d,i); gsave(); modal(`<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; });
+  if (!ev.c){ const tx=ev.f(d,i); gsave(); modal(`${EVH}<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; return; }
+  modal(`${EVH}<h3>${ev.t}</h3><p>${ev.q(i)}</p>${ev.c.map((c,k)=>`<button class="gbtn sm" data-c="${k}">${c[0]}</button>`).join("")}`);
+  document.querySelectorAll("#gmbody [data-c]").forEach(b=>b.onclick=()=>{ const tx=ev.c[+b.dataset.c][1](d,i); gsave(); modal(`${EVH}<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; });
 }
 
 // ---- 試合 ----
 function preMatch(){
-  const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), my=avgOf(G.players);
+  const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), my=avgOf(G.players), myAvg=Object.fromEntries(STATS.map(([k])=>[k,G.players.reduce((s,p)=>s+p[k],0)/5]));
   screen(`<div style="flex:1"></div><h2 class="gcenter">${st.name} ${st.ko?KO_ROUND[G.mi]:`第${G.mi+1}戦`}</h2>
     <div class="gcard"><div class="gvs"><div class="me"><div class="n">${esc(G.team)}</div><div class="pw">${my}</div></div><u>VS</u><div class="op r"><div class="n">${esc(op.name)}</div><div class="pw">${op.p}</div></div></div>
       <div class="gvs"><div class="glineup">${G.players.map(p=>faceTok(p.face,MY_TEAMC,"s")).join("")}</div><div class="glineup r">${op.players.map(p=>faceTok(p.face,OP_TEAMC,"s")).join("")}</div></div></div>
+    <div class="gcard"><h2>相手の選手</h2>${op.players.map((p,i)=>`<div class="gopp">${faceTok(p.face,OP_TEAMC,"s")}<span class="n">${roleDot(p.ag)}${esc(p.name)}${i===op.igl?`<span class="gigl">IGL</span>`:""}</span>${STATS.map(([k,ja])=>`<span class="v ${p[k]>=myAvg[k]+4?"hi":p[k]<=myAvg[k]-4?"lo":""}">${ja.slice(0,2)}<b>${p[k]}</b></span>`).join("")}</div>`).join("")}
+      <p class="glog" style="margin-top:6px">${(()=>{ const a=k=>op.players.reduce((s,p)=>s+p[k],0)/5, [bk,bj]=STATS.slice().sort((x,y)=>(a(y[0])-myAvg[y[0]])-(a(x[0])-myAvg[x[0]]))[0], [wk,wj]=STATS.slice().sort((x,y)=>(a(x[0])-myAvg[x[0]])-(a(y[0])-myAvg[y[0]]))[0]; return `<b style="color:#ff7a7f">赤</b>はこちらの平均より高い能力、<b style="color:#4ade80">緑</b>は低い能力です。相手は${bj}が強みで、${wj}はこちらが${a(wk)<myAvg[wk]?"上回っています":"差が小さめです"}。`; })()}</p></div>
     <div class="gcard glog"><b>試合の見かた</b><br>13ラウンド先取です。山場のラウンドだけ動きつきで再生し、ほかは結果だけ表示します。<br>ハーフタイムと、タイムアウト（1試合2回）で作戦を指示できます。<br>青が自分のチーム、赤が相手です。画面の下に選手のコールが出ます。黄色はIGL（★）の作戦コールです。</div>
     <div style="flex:1"></div><button class="gbtn pri" id="gStart">試合を始める</button>`);
   $("gStart").onclick=startMatch;
@@ -411,7 +451,7 @@ function mkGM(my,op,cond,side){
 }
 function startMatch(){
   const op=oppTeam(G.stage,G.mi);
-  GM=mkGM({name:G.team,players:G.players,igl:iglIdx()},op,G.cond);
+  GM=mkGM({name:G.team,players:G.players,igl:iglIdx()},op,G.cond); GM.mood=moodOf();
   useMap("arcade"); S.mode="sim"; S.view="all"; S.opt.paths=false; S.playing=false;
   GM.M=S.match=mtNew("arcade",{atk:AGK.slice(),def:AGK.slice()});
   G.phase="match"; gsave();
@@ -492,7 +532,7 @@ function endMatch(){
   const mine=rows(G.players,"m"), mvp=mine.slice().sort((a,b)=>(b.kd.k-b.kd.d)-(a.kd.k-a.kd.d))[0];
   // 試合の経験：全員どれか1つ成長、勝てばもう1つ。試合の疲れでコンディションが下がる
   const d=[]; G.players.forEach((p,i)=>{ addStat(d,i,pick(STATS)[0],1); if(win) addStat(d,i,pick(STATS)[0],1); }); addStat(d,G.players.indexOf(mvp.p),"mental",1);
-  G.cond=clamp(G.cond-8,0,100);
+  G.cond=clamp(G.cond-8,0,100); addMood(win?8:-8);
   G.players.forEach((p,i)=>{ const x=Math.random(), f=formOf(p); addForm(i,x<0.3?(f>-1?-1:0):x<0.6?(f<1?1:0):0); }); addForm(G.players.indexOf(mvp.p),1); // 試合のあとは調子が動く。活躍した選手は上向く
   const st=STAGES[G.stage]; G.rec[G.mi]=win?"w":"l"; G.hist.push({s:G.stage,m:G.mi,win,sc});
   const W=G.rec.filter(x=>x==="w").length, L=G.rec.filter(x=>x==="l").length;
@@ -554,6 +594,9 @@ function pickIgl(delta,msg){
 function gameIglK(r,res,t){ if(!GM||!r.mt) return 1; const T=r.mt.atk, st=GM.st[T][GM.igl[T]], p=r.players.find(x=>x.team==="atk"&&x.ag===GM.igl[T]); if(!st||!p) return 1;
   const dead=res.deaths[p.id]!=null&&res.deaths[p.id]<=t; return clamp(0.5+st.sense/100,0.7,1.4)*(dead?0.5:1); }
 function locName(q){ let b=null,bd=1e9; if(!q) return ""; for(const c of CALLOUTS||[]){ if(/スポーン/.test(c[0])) continue; const d=Math.hypot(c[1]-q.x,c[2]-q.y); if(d<bd){ bd=d; b=c[0]; } } return b||""; }
+const TONE={hot:{k:["っしゃあ！","よし！"],d:["くそっ、やられた！","悪い、落ちた！"],ok:["任せろ！","いくぞ！"],e:["ナイス！！","最高だ！"]},cool:{k:["","…よし。"],d:["すまない、落ちた。","やられた。"],ok:["了解。","問題ない。"],e:["いいね。","悪くない。"]},
+  joker:{k:["いただき！","へへ、"],d:["うわ、やられた！","あちゃー、落ちた！"],ok:["おっけー！","まかせて〜"],e:["ナイス〜！","うますぎ！"]},serious:{k:["報告、","よし、"],d:["すみません、やられました。","申し訳ない、落ちました。"],ok:["了解です。","了解、合わせます。"],e:["ナイスです！","この調子でいきましょう"]},
+  free:{k:["お、","あ、"],d:["あー、ごめん。","ん、やられた。"],ok:["はーい","うん、いくよ"],e:["ないす〜","いいかんじ"]}};
 const SAY_JA={"解除":"解除する、カバーして","先に入る":"先に入る！","フェイク解除":"解除の音だけ出す","裏へ回る":"裏へ回る","寄る":"そっちへ寄る"};
 // 1ラウンド分のコールを時刻つきで作る。出すのは自分のチームの声だけ（相手の声は聞こえない）。macro=true がIGLの作戦コール
 function buildCalls(r){
@@ -570,15 +613,16 @@ function buildCalls(r){
     m=k==="rush"?pk("m",[`${s}ラッシュ。止まらず一気に入るぞ`,`${s}に速攻。全員ついてきて`]):k==="fake"?pk("m",[`${ap.fake&&ap.fake.site||"逆"}を見せてから${s}へ行く`,`まず${ap.fake&&ap.fake.site||"逆"}で音を出す。本命は${s}`]):pk("m",[`${s}をじっくり攻める。合図で入るぞ`,`まず情報を取る。${s}に合わせて入ろう`]); }
   else if (dp){ const k=catD(dp); m=k==="std"?pk("m",["2-1-2で守る。無理せず情報を取ろう","均等に守る。見えたらすぐ報告して"]):pk("m",[`${k}に3人で守る。逆は時間を稼いで`,`${k}を厚くする。逆は1人で粘って`]); }
   const pre=why==="コーチの指示"?"コーチの指示だ。":r.eco[me]==="eco"?"今回はエコ、お金を貯める。":why&&!m.includes(why.slice(0,4))?why+"。":"";
-  if (m){ macro(-3.4,pre+m); const o=mine.filter(p=>p!==igl); add(-1.6,pk("re",o),pk("re2",["了解","OK、いこう","任せて","了解、合わせる"])); }
+  if (m){ macro(-3.4,pre+m); const o=mine.filter(p=>p!==igl); const rp=pk("re",o), tn=TONE[st(rp).per]; add(-1.6,rp,pk("re2",tn?tn.ok:["了解","OK、いこう","任せて","了解、合わせる"])); }
   // 撃ち合い
   const kills=c.kills.slice().sort((a,b)=>a.t-b.t); let first=true; const kc={}; const cnt={cat:"",t:-99};
   for(const k of kills){ const v=byId[k.victim], w=k.killer&&byId[k.killer]; if(!v) continue;
     if (w&&w.mine&&!v.mine){ const left=opp.filter(p=>alive(p,k.t+0.01)).length, loc=locName(k._l);
       const n=kc[w.id]=(kc[w.id]||0)+1;
-      add(k.t+0.3,w,(first?"ファーストキル！":n===2?"2人目！":n>=3?`${n}人目、止まらない！`:"")+(loc?(n>1?loc:pk("k"+k.t,[`${loc}で1人倒した`,`${loc}、1人落とした`])):"1人倒した")+(left>0?`。あと${left}人`:"。全員倒した！")); }
+      const tk=TONE[st(w).per];
+      add(k.t+0.3,w,(tk&&n===1?pk("tk"+k.t,tk.k):"")+(first?"ファーストキル！":n===2?"2人目！":n>=3?`${n}人目、止まらない！`:"")+(loc?(n>1?loc:pk("k"+k.t,[`${loc}で1人倒した`,`${loc}、1人落とした`])):"1人倒した")+(left>0?`。あと${left}人`:"。全員倒した！")); }
     else if (v.mine&&w&&!w.mine){ const loc=locName(k._w), left=mine.filter(p=>alive(p,k.t+0.01)), el=opp.filter(p=>alive(p,k.t+0.01)).length;
-      add(k.t+0.3,v,loc?pk("d"+k.t,[`ごめん、やられた。${loc}に1人`,`${loc}に敵！カバーお願い`]):"ごめん、やられた");
+      { const td=TONE[st(v).per], pre=td?pk("td"+k.t,td.d):"ごめん、やられた。"; add(k.t+0.3,v,loc?pk("d"+k.t,[`${pre}${loc}に1人`,`${loc}に敵！カバーお願い`]):pre); }
       if (left.length===1&&el>=2) add(k.t+1.6,left[0],`1対${el}…やるしかない`); }
     first=false;
     // 人数が変わったら、IGLがその状況に合った方針を出す（同じ状況では繰り返さない。続けて出すのは5秒あけてから）
@@ -631,7 +675,7 @@ function callTick(){
 }
 function endCall(r,won){
   const mine=r.players.filter(p=>p.mine), igl=mine.find(p=>p.igl)||mine[0], h=k=>h01(r.mt.id+"|"+r.mt.n+"|"+k), o=mine.filter(p=>p!==igl);
-  if (won) showCall({p:o[Math.floor(h("e")*o.length)],s:["ナイス！","ナイスラウンド！","いいね、この調子","完璧"][Math.floor(h("e2")*4)]});
+  if (won){ const p=o[Math.floor(h("e")*o.length)], tn=TONE[(GM.st[GM.me][p.ag]||{}).per], L=tn?tn.e:["ナイス！","ナイスラウンド！","いいね、この調子","完璧"]; showCall({p,s:L[Math.floor(h("e2")*L.length)]}); }
   else showCall({p:igl,macro:true,s:["切り替えよう。次は取る","今のは仕方ない。次に集中","大丈夫、落ち着いていこう"][Math.floor(h("e2")*3)]});
 }
 
