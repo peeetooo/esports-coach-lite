@@ -5467,15 +5467,56 @@ function newGame(teamName){
   G={v:1,team:teamName||"マイチーム",players:[],draft:cands,cond:80,stage:0,mi:0,rec:[],pl:2,retry:1,phase:"draft",hist:[]};
   gsave();
 }
+// ---- プロローグ：選手として世界大会の決勝で負け、数年後に弱小チームからコーチを頼まれる ----
+function prologue(){
+  const tm=esc(G.team), P=[
+    {h:"ワールドファイナル 決勝",b:"最終マップ、スコアは 12 - 12。<br>次の1ラウンドを取ったほうが、世界一。"},
+    {h:"最終ラウンド",b:"味方は全員倒れ、残っているのはあなた1人。<br>相手は2人。ボムはもう設置されている。"},
+    {h:"",b:"1人目を倒した。<br>振り向いて、2人目に照準を合わせる。<br><br>あと1発が、届かなかった。",big:"12 - 13"},
+    {h:"",b:"世界一まで、あと1ラウンドだった。<br><br>その日を最後に、あなたは選手を引退した。"},
+    {h:"3年後",b:"1通のメッセージが届いた。"},
+    {h:`${tm} 代表より`,b:`「はじめまして。${tm} というチームを運営している者です。<br><br>うちは国内大会でも勝てない、無名のチームです。それでも選手たちは、本気で世界を目指しています。<br><br>あの決勝を戦ったあなたに、コーチをお願いできないでしょうか。」`,mail:1,btn:"引き受ける"},
+    {h:"",b:`あの舞台に、忘れ物がある。<br><br>今度はコーチとして、${tm} と世界一を取りにいく。`,btn:"チームに合流する"}];
+  let i=0; G.phase="prologue"; gsave();
+  const fin=()=>{ G.phase="draft"; gsave(); draftScreen(); };
+  const show=()=>{ const x=P[i];
+    screen(`<div class="gpro${x.mail?" mail":""}" id="gPro"><div class="in">${x.h?`<h2>${x.h}</h2>`:""}${x.big?`<div class="big">${x.big}</div>`:""}<p>${x.b}</p></div></div>
+      <button class="gbtn ${x.btn?"pri":""}" id="gNext">${x.btn||"次へ"}</button><button class="gbtn sm" id="gSkipP" style="background:none;border:none;color:var(--muted)">プロローグを飛ばす</button>`);
+    $("gNext").onclick=()=>{ i++; if(i>=P.length) fin(); else show(); }; $("gSkipP").onclick=fin; };
+  show();
+}
+// ---- 画面の使い方の案内：対象を光らせて、下に説明を出す。初回だけ自動で出る ----
+function tutorial(key,steps,done){
+  let i=0, hl=null, e=$("gtut"); if(!e){ e=document.createElement("div"); e.id="gtut"; document.body.appendChild(e); }
+  const end=()=>{ if(hl) hl.classList.remove("gtut-hl"); e.classList.remove("on"); (G.tut=G.tut||{})[key]=1; gsave(); if(done) done(); };
+  const show=()=>{ if(hl) hl.classList.remove("gtut-hl"); const x=steps[i]; hl=x.sel?document.querySelector(x.sel):null;
+    if(hl){ hl.classList.add("gtut-hl"); try{ hl.scrollIntoView({block:"center"}); }catch(_){} }
+    e.innerHTML=`<div class="box"><small>使い方 ${i+1} / ${steps.length}</small><b>${x.t}</b><p>${x.d}</p><div class="grow2"><button class="gbtn sm" id="tSkip">閉じる</button><button class="gbtn sm pri" id="tNext">${i===steps.length-1?"はじめる":"次へ"}</button></div></div>`;
+    e.classList.add("on"); e.classList.toggle("top",!!x.top); $("tSkip").onclick=end; $("tNext").onclick=()=>{ i++; if(i>=steps.length) end(); else show(); }; };
+  show();
+}
+const TUT_HUB=[{t:"ここは育成の画面です",d:"試合と試合の間に、カードで選手を鍛えます。順番に見ていきましょう。"},
+  {sel:".gvs",t:"次の相手と総合力",d:"青が自分のチーム、赤が次の相手です。数字が相手より大きいほど勝ちやすくなります。"},
+  {sel:".gboard",t:"試合までの道のり",d:"右端の「試」に着くと試合です。色のついたマスに止まると、成長、トラブル、出来事、特訓などが起きます。"},
+  {sel:".grow2",t:"カードを1枚選ぶ",d:"選んだ練習をして、大きい数字の分だけ進みます。数字が大きいほど効果も大きく、小さいほど試合までの回数が増えます。カードの下の色は、止まるマスです。"},
+  {sel:".gcond",t:"体調と雰囲気",d:"体調は練習で減り、休養で戻ります。70を下回ると試合で動きが鈍ります。雰囲気は勝敗や出来事で変わります。"},
+  {sel:".gpl",t:"選手",d:"4つの能力、調子、性格、覚えた特殊能力が見られます。エイムは撃ち合い、立ち回りは判断、スキルは妨害、メンタルは不利な場面に効きます。"},
+  {sel:"#gIgl",t:"IGL",d:"試合中に作戦を決めて声をかける役です。立ち回りが高い選手に任せると、読みと切り返しが増えます。"}];
+const TUT_MATCH=[{t:"ここは試合の画面です",d:"試合は自動で進みます。コーチは見守り、要所で指示を出します。"},
+  {sel:"#ghud",t:"スコア",d:"13ラウンド先取です。12ラウンドで攻めと守りが入れ替わります。"},
+  {sel:"#main",t:"マップ",d:"青い輪が自分の選手、赤い輪が相手です。顔の右上の印はロール、★はIGLです。下の端に選手のコールが出て、黄色はIGLの作戦コールです。"},
+  {sel:"#galive",t:"選手の一覧",d:"倒された選手は薄くなります。"},
+  {sel:"#gTO",top:1,t:"タイムアウト",d:"1試合に2回。次のラウンドの前に、攻め方や守り方、買い方を指示できます。相手の流れも切れます。ハーフタイムにも同じ指示ができます。"},
+  {sel:"#gSpd",top:1,t:"速さと見るラウンド",d:"速さは1倍、2倍、4倍で切り替えられます。ふだんは山場のラウンドだけ再生します。「全ラウンド見る」で全部、「結果まで飛ばす」で結果だけになります。"}];
 function draftScreen(){
   const n=G.players.length;
   if (n>=5||!G.draft){ delete G.draft; G.igl=null; iglIdx(); return hub(null,`5人がそろいました。IGLは立ち回りがいちばん高い <b>${esc(G.players[G.igl].name)}</b> に任せています。下の「IGLを変える」で変更できます。`); }
   G.phase="draft"; gsave(); const ag=AGK[n], same=AGK.slice(0,n).filter(a=>ROLE_JA[a]===ROLE_JA[ag]).length;
   screen(`<div class="gtop"><b>選手の獲得</b><span>${n+1} / 5人目</span></div>
     <div class="gcard"><p>${roleChip(ag)}　${ROLE_JA[ag]}${same?"（2人目）":""}を1人選んでください。</p>
-      <p class="glog" style="margin-top:4px">総合力は近いので、どの能力を伸ばしたチームにするかで選びます。性格には相性があり（◎は合う、✕はぶつかる）、チームの雰囲気に効きます。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
+      <p class="glog" style="margin-top:4px">総合力は近いので、どの能力を伸ばしたチームにするかで選びます。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
       ${n?`<div class="glineup" style="margin-top:8px">${G.players.map(p=>faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")).join("")}</div>`:""}</div>
-    ${G.draft[n].map((p,i)=>{ const ty=PTYPES.find(t=>t.n===p.type); return `<button class="gbtn gcand" data-i="${i}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]])}<span><b>${esc(p.name)}</b><em>${p.type}</em><em style="color:#9fd0ff">${PERS[p.per].n}</em><small>${ty?ty.d:""}${n?`　相性 ${(()=>{ const g=G.players.filter(q=>chemOf(p,q)>0).length, b=G.players.filter(q=>chemOf(p,q)<0).length; return (g?`◎${g}人`:"")+(b?` ✕${b}人`:"")||"ふつう"; })()}`:""}</small></span><u>${Math.round(rating(p))}</u></span>
+    ${G.draft[n].map((p,i)=>{ const ty=PTYPES.find(t=>t.n===p.type); return `<button class="gbtn gcand" data-i="${i}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]])}<span><b>${esc(p.name)}</b><em>${p.type}</em><em style="color:#9fd0ff">${PERS[p.per].n}</em><small>${ty?ty.d:""}</small></span><u>${Math.round(rating(p))}</u></span>
       <span class="gst">${STATS.map(([k,ja])=>`<div>${ja}<b>${p[k]}</b></div>`).join("")}</span></button>`; }).join("")}
     <div style="flex:1"></div><button class="gbtn sm" id="gTitle" style="background:none;border:none;color:var(--muted)">タイトルへ戻る</button>`);
   $("gTitle").onclick=titleScreen;
@@ -5626,6 +5667,14 @@ body.gmatch #gbot{display:flex}
 .gst b.up{animation:gflash 1.2s ease-out}.gst b.up small{display:inline-block;animation:gpop .7s cubic-bezier(.2,1.6,.4,1)}@keyframes gflash{0%{text-shadow:0 0 12px #4ade80;transform:scale(1.25)}100%{text-shadow:none;transform:none}}@keyframes gpop{0%{transform:translateY(8px) scale(.3);opacity:0}100%{transform:none;opacity:1}}
 .gst b{display:inline-block}
 .gopp{display:grid;grid-template-columns:auto 1fr repeat(4,auto);align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--line);font-size:11px}.gopp:first-of-type{border-top:none}.gopp .n{font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;display:flex;align-items:center;gap:3px}.gopp .v{color:var(--muted);white-space:nowrap}.gopp .v b{margin-left:2px;color:var(--text);font-size:13px}.gopp .v.hi b{color:#ff7a7f}.gopp .v.lo b{color:#4ade80}
+.gpro{flex:1;display:grid;place-items:center;text-align:center;min-height:60vh}.gpro .in{animation:gfade 1s ease-out}.gpro h2{font-size:13px!important;letter-spacing:.2em!important;color:var(--acc)!important;margin-bottom:18px!important}.gpro p{font-size:16px!important;line-height:2!important}
+.gpro .big{font-size:64px;font-weight:800;color:#ff7a7f;margin-bottom:18px;font-variant-numeric:tabular-nums;animation:gzoom .6s cubic-bezier(.2,1.4,.4,1)}
+.gpro.mail .in{text-align:left;background:#161a23;border:1px solid var(--line);border-radius:14px;padding:18px 16px}.gpro.mail h2{letter-spacing:.04em!important}.gpro.mail p{font-size:14px!important;line-height:1.9!important}
+@keyframes gfade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#gtut{position:fixed;inset:0;z-index:97;display:none;align-items:flex-end;justify-content:center}#gtut.on{display:flex}#gtut.top{align-items:flex-start}#gtut.top .box{border-radius:0 0 16px 16px;padding-top:calc(14px + env(safe-area-inset-top))}
+#gtut .box{width:min(480px,100%);box-sizing:border-box;background:#1b2130;border:1px solid var(--acc);border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px;animation:gup .25s ease-out}
+#gtut small{color:var(--acc);font-size:11px;font-weight:800}#gtut b{font-size:17px}#gtut p{margin:0;font-size:13px;line-height:1.7;color:var(--text)}
+.gtut-hl{position:relative;z-index:96!important;outline:3px solid var(--acc)!important;outline-offset:3px;border-radius:8px;box-shadow:0 0 0 9999px #0008,0 0 18px 4px #f5c14b88!important}
 #gcalls{position:absolute;left:4px;right:4px;bottom:3px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
 .gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.82);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:2px 10px 2px 4px;font-size:12px;font-weight:700;line-height:1.25;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
 .gcall .gface{width:22px;height:22px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
@@ -5688,9 +5737,9 @@ function titleScreen(){
     ${cont?`<button class="gbtn pri" id="gCont">つづきから<small>${esc(G.team)}・${STAGES[G.stage].name}</small></button>`:""}
     <div class="gcard"><h2>チーム名</h2><input type="text" id="gName" maxlength="12" value="${esc(cont?"":(G&&G.team)||"")}" placeholder="例：トウキョウ・ライジング" style="margin-top:6px"></div>
     <button class="gbtn ${cont?"":"pri"}" id="gNew">はじめから</button>`);
-  if (cont) $("gCont").onclick=()=>G.phase==="draft"?draftScreen():hub();
-  $("gNew").onclick=()=>{ const go=()=>{ newGame(($("gName").value||"").trim()); closeModal(); draftScreen(); };
-    if (cont) { modal(`<h3>はじめから遊びますか？</h3><p>今の進行状況は消えます。</p><div class="grow2"><button class="gbtn" id="mNo">やめる</button><button class="gbtn pri" id="mYes">はじめから</button></div>`); const nm=($("gName").value||"").trim(); $("mNo").onclick=closeModal; $("mYes").onclick=()=>{ newGame(nm); closeModal(); draftScreen(); }; }
+  if (cont) $("gCont").onclick=()=>G.phase==="prologue"?prologue():G.phase==="draft"?draftScreen():hub();
+  $("gNew").onclick=()=>{ const go=()=>{ newGame(($("gName").value||"").trim()); closeModal(); prologue(); };
+    if (cont) { modal(`<h3>はじめから遊びますか？</h3><p>今の進行状況は消えます。</p><div class="grow2"><button class="gbtn" id="mNo">やめる</button><button class="gbtn pri" id="mYes">はじめから</button></div>`); const nm=($("gName").value||"").trim(); $("mNo").onclick=closeModal; $("mYes").onclick=()=>{ newGame(nm); closeModal(); prologue(); }; }
     else go(); };
 }
 
@@ -5736,7 +5785,7 @@ function hub(delta,msg){
       <div class="gcond ${condCls(G.cond)}" style="margin-top:6px">体調<span class="gbar"><i style="width:${G.cond}%"></i></span><span>${G.cond}</span></div>
       ${G.cond<70?`<p class="glog" style="margin-top:4px">体調が70を下回ると、試合で全員の動きが鈍ります。</p>`:""}
       <div class="gcond ${condCls(moodOf()+10)}" style="margin-top:6px">雰囲気<span class="gbar"><i style="width:${moodOf()}%"></i></span><span>${MOOD_JA(moodOf())}</span></div>
-      ${(()=>{ const c=chemPairs(G.players), f=L=>L.map(([i,j])=>`${nm(i)}と${nm(j)}`).join("、"); return (c.g.length||c.b.length)?`<p class="glog" style="margin-top:4px">${c.g.length?`<b style="color:#4ade80">◎ 息が合う</b> ${f(c.g)}<br>`:""}${c.b.length?`<b style="color:#ff7a7f">✕ ぶつかりやすい</b> ${f(c.b)}<br>`:""}雰囲気が良いと試合で粘り強くなり、悪いと崩れやすくなります。</p>`:""; })()}</div>
+      <p class="glog" style="margin-top:4px">雰囲気が良いと試合で粘り強くなり、悪いと崩れやすくなります。勝敗や出来事で変わります。</p></div>
     <div class="gcard"><h2>試合までの道のり${st.ko?"（負けたら敗退）":"（3戦中2勝で突破）"}</h2>
       <div class="gptr">${G.pos<0?`<b style="grid-column:1/5;justify-self:start">▶ ここからスタート</b>`:`<b style="grid-column:${G.pos+1}">今ここ<br>▼</b>`}</div>
       <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div>
@@ -5747,8 +5796,10 @@ function hub(delta,msg){
     <p class="glog">数字が大きいカードほど1回の効果が大きく（×の表示）、疲れは同じです。小さい数字は効果は普通ですが、試合までの練習回数が増えます。止まるマスも見て選んでください。</p>`}
     <div class="gcard">${playerRows(G.players,delta)}
       <button class="gbtn sm" id="gIgl" style="margin-top:8px">IGLを変える<small>今は ${esc(G.players[iglIdx()].name)}。試合中に作戦を決めて声をかける役です</small></button></div>
+    <button class="gbtn sm" id="gHelp" style="background:none;border:none;color:var(--muted)">使い方を見る</button>
     <button class="gbtn sm" id="gTitle" style="background:none;border:none;color:var(--muted)">タイトルへ戻る</button>`);
-  $("gTitle").onclick=titleScreen; $("gIgl").onclick=()=>pickIgl(delta,msg);
+  $("gTitle").onclick=titleScreen; $("gIgl").onclick=()=>pickIgl(delta,msg); $("gHelp").onclick=()=>tutorial("hub",TUT_HUB);
+  if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB);
   if (end) $("gGo").onclick=preMatch; else document.querySelectorAll("[data-card]").forEach(b=>b.onclick=()=>playCard(+b.dataset.card));
 }
 function addStat(delta,i,k,v){ const p=G.players[i], o=p[k]; p[k]=clamp(o+v,1,99); delta[i]=delta[i]||{}; delta[i][k]=(delta[i][k]||0)+(p[k]-o); }
@@ -5853,6 +5904,7 @@ function startMatch(){
   GM.M=S.match=mtNew("arcade",{atk:AGK.slice(),def:AGK.slice()});
   G.phase="match"; gsave();
   show("gmatch"); $("gtick").innerHTML=""; $("galive").innerHTML=""; hudBtns(); nextRound();
+  if (!(G.tut&&G.tut.match)){ S.playing=false; draw(); tutorial("match",TUT_MATCH,()=>{ if(GM&&GM.r&&!GM.r.mt.done){ S.playing=true; last=performance.now(); } }); } // 初回は1ラウンド目を止めて、画面の見かたを案内する
 }
 const myScore=()=>GM.M.sc[GM.me], opScore=()=>GM.M.sc[GM.O];
 function shouldWatch(n){ const M=GM.M; if(GM.skip) return false; return GM.all||GM.forceWatch||n===1||n===12||n===13||n>24||M.sc.X>=12||M.sc.Y>=12; }
