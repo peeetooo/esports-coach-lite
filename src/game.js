@@ -332,7 +332,7 @@ function gameDom(){
   const w=document.createElement("div"); w.id="gwait"; $("main").appendChild(w);
   $("gAll").onclick=()=>{ GM.all=!GM.all; hudBtns(); };
   $("gSpd").onclick=()=>{ GM.speed=GM.speed===1?2:GM.speed===2?4:1; S.speed=GM.speed; if(G){ G.spd=GM.speed; gsave(); } hudBtns(); };
-  $("gSkip").onclick=()=>{ if(!GM||GM.M.over) return; GM.skip=true; hudBtns(); if(S.playing){ S.playing=false; finishRound(); } };
+  $("gSkip").onclick=()=>{ if(!GM||GM.M.over) return; GM.skip=true; hudBtns(); cutHide(); if(S.playing){ S.playing=false; finishRound(); } };
   const gc=document.createElement("div"); gc.id="gcalls"; $("main").appendChild(gc);
   setInterval(hudTick,120);
 }
@@ -693,7 +693,7 @@ function nextRound(){
   GM.ask=null;
   const r=mtBuild(M); GM.r=r; S.rounds=[r]; S.ri=0; S.ver++; S.sel=null; S.selUtil=-1;
   if(!GM.sized){ GM.sized=true; resize(); }
-  const watch=shouldWatch(r.mt.n); GM.forceWatch=false; hud(); GM.calls=null; $("gcalls").innerHTML="";
+  const watch=shouldWatch(r.mt.n); GM.forceWatch=false; hud(); GM.calls=null; $("gcalls").innerHTML=""; cutHide(); r.startT=-4; /* 見るラウンドは頭で攻めと守りの作戦名をカットイン（cutin.js の cutTick）。飛ばすラウンドは出さない */
   if (watch){ $("gwait").classList.remove("on"); S.t=-4; S.speed=GM.speed; S.playing=true; last=performance.now(); draw(); }
   else { S.playing=false; $("gwait").innerHTML=`R${r.mt.n} 進行中…<small>山場以外は結果だけ表示します</small>`; $("gwait").classList.add("on"); setTimeout(()=>{ if(GM&&GM.r===r) finishRound(); },40); }
 }

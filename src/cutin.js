@@ -45,7 +45,7 @@ function cutTick(){
   if (!S.playing){ CUT.was=false; return; }
   if (TOUR.on||TOUR.pending||$("intro").classList.contains("open")){ CUT.was=false; return; }
   const started=!CUT.was; CUT.was=true;
-  const r=S.mode==="macro"?null:R(), st=(r&&r.mt&&r.mt.n>1)?Math.max(T0(),-6):T0();
+  const r=S.mode==="macro"?null:R(), st=(r&&r.startT!=null)?r.startT:(r&&r.mt&&r.mt.n>1)?Math.max(T0(),-6):T0(); /* r.startT：ゲーム（game.js）は準備を飛ばして途中の時刻から再生するので、そこを頭とみなす */
   const key=[S.mode,MAP.id,S.ri,S.mode==="macro"?S.mSide+"|"+S.mPlan[S.mSide]+"|"+S.mScen:(r&&r.plan?r.plan.atk+"|"+r.plan.def+"|"+(r.mt?r.mt.n:""):"")].join("|");
   if (S.t>st+1){ CUT.key=key; if(CUT.until&&S.t>st+16) cutHide(); /* 出ている間に先へ飛ばしたら消す（結果のカードに重なっていた） */ return; }
   if (!started&&key===CUT.key) return;
