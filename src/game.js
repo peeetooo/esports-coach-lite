@@ -222,6 +222,7 @@ body.gscreen #game{display:block}
 #gmodal h3{margin:0;font-size:18px}#gmodal p{margin:0;font-size:14px;line-height:1.6;color:var(--text)}#gmodal .muted{color:var(--muted);font-size:12px}
 .gseg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}.gseg button{padding:10px 4px;border-radius:10px;border:1px solid var(--line);background:#1d2330;color:var(--text);font-size:13px;font-weight:700;line-height:1.3}.gseg button.on{background:var(--acc);color:#16130a;border-color:transparent}
 .gseg button small{display:block;font-size:10px;font-weight:500;opacity:.8}
+.gstar{display:block;font-style:normal;font-size:11px;letter-spacing:-1px;color:#f5c542;margin-top:2px}.gstar u{text-decoration:none;color:#ffffff30}.gseg button.on .gstar{color:#7a4a00}.gseg button.on .gstar u{color:#16130a33}
 .gord h4{margin:6px 0 5px;font-size:12px;color:var(--muted);font-weight:700}
 .gtend{font-size:12px;line-height:1.7;color:var(--muted)}.gtend b{color:var(--text)}
 /* 試合画面：シミュレーターの地図だけを残し、上下にゲームの表示を置く */
@@ -746,12 +747,25 @@ function tendency(){
   return `<div class="gtend">${oa.length?`相手の攻め：<b>${cnt(oa,h=>h.site+"サイト")}</b>${oa.length?`（直近 ${an(oa[oa.length-1])}）`:""}<br>`:""}${od.length?`相手の守り：<b>${cnt(od,dn)}</b>（直近 ${dn(od[od.length-1])}）<br>`:""}
     自分の攻めの成功：<b>${od.filter(h=>h.win===GM.me).length}/${od.length}</b>　守りの成功：<b>${oa.filter(h=>h.win===GM.me).length}/${oa.length}</b></div>`;
 }
+// ---- 作戦ごとの勝ちやすさ（星1〜5）----
+// 攻め5種×守り3種の相性と、能力差・お金の状態の効き方は、作戦をランダムにした自動試合約5千ラウンドから当てはめた値（ロジット）
+const OD_CELL={arcade_exec_A:[0.01,-0.27,0.28],arcade_exec_B:[0.05,-0.05,-0.08],arcade_rush_A:[0.44,-0.52,0.53],arcade_rush_B:[0.62,0.52,0.55],arcade_fake_B:[-0.67,0.78,-0.38]};
+const OD_ECO={"eco/force":-0.95,"eco/full":-2.1,"force/eco":0.42,"force/full":-0.77,"full/eco":1.35,"full/force":1.14,"pistol/pistol":-0.21,"force/force":0.25};
+function orderOdds(key,v){
+  const M=GM.M, n=M.n+1, aT=mtSide(n), dT=aT==="X"?"Y":"X", avg=ps=>ps.reduce((a,p)=>a+rating(p),0)/ps.length;
+  const diff=(avg(GM.my.players)-avg(GM.op.players))*(aT===GM.me?1:-1), eA=mtBuyType(M,aT,n), eD=mtBuyType(M,dT,n), base=0.0458*diff+(OD_ECO[eA+"/"+eD]||0);
+  const keep={M:GM.M,o:GM.orders}, C=JSON.parse(JSON.stringify(M)); GM.orders={...keep.o,[key]:v}; GM.M=C; let sum=0; const K=40;
+  try{ for(let i=0;i<K;i++){ C.rs=(i*2654435761+M.n*97+7)|0; const pk=mtPick(C,aT,dT,eA,eD), c=OD_CELL[pk.ap.id], di=DEF_PLANS.indexOf(pk.dp); sum+=1/(1+Math.exp(-(base+(c&&di>=0?c[di]:0)))); } }
+  finally{ GM.M=keep.M; GM.orders=keep.o; }
+  const pa=sum/K, p=aT===GM.me?pa:1-pa; return {p,star:clamp(Math.round(3+(p-0.5)/0.05),1,5)};
+}
 function orders(why){
   const M=GM.M, o={...GM.orders}, nextSide=mtSide(M.n+1)===GM.me?"atk":"def";
-  const seg=(key,opts)=>`<div class="gseg" data-k="${key}">${opts.map(([v,l,s])=>`<button data-v="${v??""}" class="${(o[key]??"")===(v??"")?"on":""}">${l}${s?`<small>${s}</small>`:""}</button>`).join("")}</div>`;
+  const stars=k=>`<i class="gstar">${"★".repeat(k)}<u>${"★".repeat(5-k)}</u></i>`, odds={};
+  const seg=(key,opts)=>`<div class="gseg" data-k="${key}">${opts.map(([v,l,s])=>{ const od=odds[key+(v??"")]??=orderOdds(key,v??null); return `<button data-v="${v??""}" class="${(o[key]??"")===(v??"")?"on":""}">${l}${s?`<small>${s}</small>`:""}${stars(od.star)}</button>`; }).join("")}</div>`;
   const ti=why==="half"?null:(GM.toInfo||{kind:"pinch",txt:""}); if(ti) sfx("ban");
   const render=()=>{ modal(`${ti?`<div class="gevh" style="background:${ti.kind==="pinch"?"#d43b46":"#d9a520"}"><i>${ti.kind==="pinch"?"！":"★"}</i>${ti.kind==="pinch"?"ピンチ":"チャンス"}</div>`:""}<h3>${why==="half"?"ハーフタイム":"タイムアウト"}　${myScore()} - ${opScore()}</h3>
-    <p class="muted">${why==="half"?"攻守が入れ替わります。":`<b style="color:var(--text)">${ti.txt}</b>次のラウンドは選手が集中します。`}ここからは<b style="color:var(--text)">${nextSide==="atk"?"攻め":"守り"}</b>なので、${nextSide==="atk"?"攻め方":"守り方"}を決めます。指示は次に変えるまで続きます。</p>
+    <p class="muted">${why==="half"?"攻守が入れ替わります。":`<b style="color:var(--text)">${ti.txt}</b>次のラウンドは選手が集中します。`}ここからは<b style="color:var(--text)">${nextSide==="atk"?"攻め":"守り"}</b>なので、${nextSide==="atk"?"攻め方":"守り方"}を決めます。指示は次に変えるまで続きます。★は次のラウンドの取りやすさの目安です。</p>
     ${tendency()}
     <div class="gord">${nextSide==="atk"?`<h4>攻め方</h4>${seg("atk",[[null,"おまかせ"],["rush","速攻","一気に入る"],["exec","じっくり","散ってから入る"],["fake","フェイント","逆を見せる"]])}`
     :`<h4>守り方</h4>${seg("def",[[null,"おまかせ"],["std","均等","2人・1人・2人"],["A","Aを厚く","Aに3人"],["B","Bを厚く","Bに3人"]])}`}</div>
