@@ -2892,7 +2892,7 @@ function delaySpots(){ const k=MAP.id+"|"+GW; if(_delayMemo[k]) return _delayMem
 
 // ===== 人っぽさ：選手ごとの癖・角の曲がり方・視線の向き =====
 // 検査用：?nohum=all か ?nohum=path,fov,off,aim,rx,walk,lsn,eager,jp,pre,info で個別に切って勝率への影響を比べる
-const HUM={path:1,fov:1,off:1,aim:1,rx:1,walk:1,lsn:1,eager:1,jp:1,pre:1,info:1,sync:1,start:1,slow:1,wait:1,gaze:1,delay:1,regroup:1,plantNow:1,retake:1,swap:1,lookout:1,flank:1,fake:1,err:1,chase:1,drift:1,mood:1,fidget:1,clock:1,read:1,pick:1,group:1,early:1};
+const HUM={path:1,fov:1,off:1,aim:1,rx:1,walk:1,lsn:1,eager:1,jp:1,pre:1,info:1,sync:1,start:1,slow:1,wait:1,gaze:1,delay:1,regroup:1,plantNow:1,retake:1,swap:1,lookout:1,flank:1,fake:1,err:1,chase:1,drift:1,mood:1,fidget:1,clock:1,read:1,pick:1,group:1,early:1,stackRot:1};
 { const v=new URLSearchParams(location.search).get("nohum"); if(v) for(const k of (v==="all"?Object.keys(HUM):v.split(","))) HUM[k]=0; }
 function hashStr(s){ let h=2166136261; for(const ch of String(s)){ h^=ch.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
 const h01=s=>hashStr(s)/4294967296;
@@ -3575,24 +3575,27 @@ function runRound(r){
       // 守り：情報でローテ。2人以上見えた／聞こえたサイトへ。中央の選手は全員、他サイトは2人いれば1人だけ向かい、アンカーは残る（3人以上確認できたら全員）
       if (think&&!planted&&B.rotN<3){
         const ka=known("def",t,3);
-        for (const s in SITE_POS){ if (s===B.rotTo) continue;
+        for (const s in SITE_POS){ if (s===B.rotTo&&(B.rotAll||!HUM.stackRot)) continue;
           const heard=r.utils.filter(u=>u.team==="atk"&&!PERSIST.has(u.type)&&u.t<=t&&t-u.t<4&&dist(u,SITE_POS[s])<180).length; // スキルの音・見た目（フェイクにも反応してしまう）
           const tpH=(res.tps||[]).filter(e=>e.team==="atk"&&e.t>=0&&t-e.t<5&&dist(e,SITE_POS[s])<230&&!ka.some(k=>dist(k,e)<5)).length; // テレポーターの音（出口側に来た）
           const n=ka.filter(k=>dist(k,SITE_POS[s])<170).length+Math.min(2,heard+tpH);
+          // 逆サイトに敵が固まった（3人以上の情報）：一度1人だけ寄せたあとでも、残りも追加で寄る（2回目の寄り）
+          const esc=s===B.rotTo; if (esc&&n<3) continue;
           if (S._dbgId==="rot"&&t>15&&t<40) res.dbgR=(res.dbgR||[]).concat(`${t}:${s}:k${n-Math.min(2,heard)}h${heard}`);
           if (n<2){ // 音だけで1人分の情報：釣られやすい選手が1人だけ先に寄ってしまう（フェイクに引っかかる）
             if (n===1&&heard+tpH>=1&&!B.eagerGo){ const e=Dd.filter(d=>TR[d.id].eager&&!inAI(d,t)&&dist(pos[d.id],SITE_POS[s])>150&&dist(pos[d.id],SITE_POS[s])<420).sort((x,y)=>dist(pos[x.id],SITE_POS[s])-dist(pos[y.id],SITE_POS[s]))[0];
               if (e){ B.eagerGo=true; if(rng()<0.4){ const sts=RETAKE_STAGE[s]||[SITE_POS[s]], q=sts.slice().sort((u,v)=>dist(u,pos[e.id])-dist(v,pos[e.id]))[0]; order(e,t+TR[e.id].rx,q.x,q.y,{m:"寄る"}); res.eager=(res.eager||0)+1; } } }
             continue; }
           // 情報が入ってもすぐには動かない（プロの試合：6〜7秒は様子を見て、本当に来ていると分かったら2秒で位置を変える）。3人以上見えた・味方が倒された時はすぐ動く
-          if (HUM.wait){ const RS=(B.rotSeen=B.rotSeen||{}), kn3=ka.filter(k=>dist(k,SITE_POS[s])<170).length>=3, hit=res.kills.some(k=>t-k.t<4&&k.victim[0]==="d"&&k._l&&dist(k._l,SITE_POS[s])<190);
-            if (!RS[s]||t-RS[s].last>4) RS[s]={t0:t,w:(t<6?Math.max(2,6.5+rng()*1.5-t):2.5+rng()*2.5)*(r.mt&&r.mt.rotW||1)}; /* 1試合通し：前のラウンドでフェイクに振られた守りは長く様子を見る、同じサイトが続いたら早く寄る（match.js） */ RS[s].last=t; // 動画の「6〜7秒」は開始からの時間。開始直後の情報は7〜8秒まで、途中の情報は2.5〜5秒様子を見る
+          if (HUM.wait&&!esc){ const RS=(B.rotSeen=B.rotSeen||{}), kn3=ka.filter(k=>dist(k,SITE_POS[s])<170).length>=3, hit=res.kills.some(k=>t-k.t<4&&k.victim[0]==="d"&&k._l&&dist(k._l,SITE_POS[s])<190);
+            if (!RS[s]||t-RS[s].last>4) RS[s]={t0:t,w:(t<6?Math.max(2,6.5+rng()*1.5-t):2.5+rng()*2.5)*(r.mt&&r.mt.rotW||1)};
+            if (HUM.stackRot&&n>=3&&!RS[s].big){ RS[s].big=1; RS[s].w=Math.min(RS[s].w,(t<6?3:1)+rng()*1.2); } // 姿と音で3人以上：様子見を短く /* 1試合通し：前のラウンドでフェイクに振られた守りは長く様子を見る、同じサイトが続いたら早く寄る（match.js） */ RS[s].last=t; // 動画の「6〜7秒」は開始からの時間。開始直後の情報は7〜8秒まで、途中の情報は2.5〜5秒様子を見る
             if (!kn3&&!hit&&!ka.some(k=>dist(k,SITE_POS[s])<85)&&t-RS[s].t0<RS[s].w) continue; } // サイトの中まで入られていたら待たない
-          B.rotTo=s; B.rotN++; let said=false; if(B.drift&&res.lean&&s===B.drift.from) res.lean.back=1;
+          if (esc){ B.rotAll=1; } else { B.rotTo=s; B.rotN++; } if (n>=3) B.rotAll=1; let said=false; const RG=(B.rotGo=B.rotGo||{}); if(B.drift&&res.lean&&s===B.drift.from) res.lean.back=1;
           const areaNow=d=>{ let b="M",bd=170; for(const s2 in SITE_POS){ const dd=dist(SITE_POS[s2],pos[d.id]); if(dd<bd){bd=dd;b=s2;} } return b; };
           const bySite={}; Dd.forEach(d=>{ const ar=areaNow(d); (bySite[ar]=bySite[ar]||[]).push(d); });
           const go=[];
-          for (const ar in bySite){ if (ar===s) continue; const g=bySite[ar];
+          for (const ar in bySite){ if (ar===s) continue; const g=bySite[ar].filter(d=>!(esc&&RG[d.id]));
             if (!SITE_POS[ar]||n>=3) go.push(...g);
             else if (g.length>=2) go.push(g.sort((x,y)=>dist(pos[x.id],SITE_POS[s])-dist(pos[y.id],SITE_POS[s]))[0]); }
           // 裏取り（動画 スプリット R2・R7・R17、アビス R7：攻めが片方のサイトに寄り切ったら、逆のサイトの守りの1人が攻めのスポーン側を回って背後へ）。3人以上が見えた時だけ
@@ -3603,8 +3606,9 @@ function runRound(r){
             const ls=sts.map(q=>({q,L:polyLen(pathBetween(pos[d.id],q))})).sort((a,b)=>a.L-b.L); let best=ls[0].q;
             // 2人目以降は、遠回りでなければ別の入口から寄って挟む（動画 R13・R14 のミニマップ：近い人が正面、遠い人は別の通路から横・後ろへ）
             if (i%2===1&&ls[1]&&ls[1].L<=ls[0].L*1.5+40) best=ls[1].q;
-            const tr=TR[d.id], dl=tr.rx+(tr.hes>0.8?1+tr.hes*1.5:0); // 動き出すまでの反応と、迷い
-            order(d,t+dl+i*0.3,best.x+(i-2)*8,best.y+((i%2)?8:-8),{m:said?null:"ローテ"}); said=true; });
+            const tr=TR[d.id], big=HUM.stackRot&&n>=3, dl=big?tr.rx*0.5:tr.rx+(tr.hes>0.8?1+tr.hes*1.5:0); // 動き出すまでの反応と、迷い（固まって来たと分かれば迷わない）
+            RG[d.id]=1; order(d,t+dl+i*(big?0.15:0.3),best.x+(i-2)*8,best.y+((i%2)?8:-8),{m:said?null:esc?"全員寄る":"ローテ"}); said=true; });
+          if (esc) res.rotEsc=(res.rotEsc||0)+1;
           break;
         }
       }
