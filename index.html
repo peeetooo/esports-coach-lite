@@ -6180,11 +6180,11 @@ function tendency(){
 }
 // ---- 作戦ごとの勝ちやすさ（星1〜5）----
 // 攻め5種×守り3種の相性と、能力差・お金の状態の効き方は、作戦をランダムにした自動試合約5千ラウンドから当てはめた値（ロジット）
-const OD_CELL={arcade_exec_A:[0.01,-0.27,0.28],arcade_exec_B:[0.05,-0.05,-0.08],arcade_rush_A:[0.44,-0.52,0.53],arcade_rush_B:[0.62,0.52,0.55],arcade_fake_B:[-0.67,0.78,-0.38]};
-const OD_ECO={"eco/force":-0.95,"eco/full":-2.1,"force/eco":0.42,"force/full":-0.77,"full/eco":1.35,"full/force":1.14,"pistol/pistol":-0.21,"force/force":0.25};
+const OD_CELL={arcade_exec_A:[-0.09,-0.1,0.03],arcade_exec_B:[-0.06,-0.33,0.15],arcade_rush_A:[0.44,-0.42,0.26],arcade_rush_B:[0.57,0.43,0.29],arcade_fake_B:[-0.53,0.86,-0.58]};
+const OD_ECO={"eco/force":-0.66,"eco/full":-1.77,"force/eco":0.63,"force/full":-0.46,"full/eco":1.35,"full/force":0.58,"pistol/pistol":-0.23,"force/force":0.74};
 function orderOdds(key,v){
   const M=GM.M, n=M.n+1, aT=mtSide(n), dT=aT==="X"?"Y":"X", avg=ps=>ps.reduce((a,p)=>a+rating(p),0)/ps.length;
-  const diff=(avg(GM.my.players)-avg(GM.op.players))*(aT===GM.me?1:-1), eA=mtBuyType(M,aT,n), eD=mtBuyType(M,dT,n), base=0.0458*diff+(OD_ECO[eA+"/"+eD]||0);
+  const diff=(avg(GM.my.players)-avg(GM.op.players))*(aT===GM.me?1:-1), eA=mtBuyType(M,aT,n), eD=mtBuyType(M,dT,n), base=0.0471*diff+(OD_ECO[eA+"/"+eD]||0);
   const keep={M:GM.M,o:GM.orders}, C=JSON.parse(JSON.stringify(M)); GM.orders={...keep.o,[key]:v}; GM.M=C; let sum=0; const K=40;
   try{ for(let i=0;i<K;i++){ C.rs=(i*2654435761+M.n*97+7)|0; const pk=mtPick(C,aT,dT,eA,eD), c=OD_CELL[pk.ap.id], di=DEF_PLANS.indexOf(pk.dp); sum+=1/(1+Math.exp(-(base+(c&&di>=0?c[di]:0)))); } }
   finally{ GM.M=keep.M; GM.orders=keep.o; }
