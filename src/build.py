@@ -12,3 +12,7 @@ for k,f in [('__FACES1__','faces1.jpg'),('__FACES2__','faces2.jpg'),('__CHARS__'
     js=js.replace(k,'data:image/jpeg;base64,'+base64.b64encode(open(d+'../art/'+f,'rb').read()).decode())
 open(out,'w').write(head+'<script>\n{\n'+js+'\n}\n</script>\n</body>\n</html>\n')
 print('built',len(head)+len(js))
+# 開発用のスキル配置ツール（ゲームには入れない）
+tjs=js+'\n'+open(d+'devtool.js').read()
+open(os.path.join(d,'..','tool.html'),'w').write(__import__('re').sub(r'<title>.*?</title>','<title>スキル配置ツール（開発用）</title>',head)+'<script>\n{\n'+tjs+'\n}\n</script>\n</body>\n</html>\n')
+print('built tool',len(tjs))

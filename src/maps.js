@@ -38,6 +38,32 @@ function laneInfo(m,site,lane){
 const K3=p=>[p.x,p.y];
 const off=(p,dx,dy)=>{const q=snapWalk(p.x+dx,p.y+dy); return {x:Math.round(q.x),y:Math.round(q.y)};};
 
+// ===== スキルの場所（自動の場所と、スキル配置ツールで決めた場所） =====
+// m.util = {atk:{A:{smoke1:[x,y],...},B:{...}}, def:{std:{...},A:{...},B:{...}}}。[x,y]＝指定、0＝使わない、無し＝自動
+function defLayouts(m){ const sites=Object.keys(m.sites), two=sites.length===2, hasMid=!!m.midDef, o={};
+  o.std=two?(hasMid?[["sentinel","A","A1"],["duelist","A","A2"],["controller","M","M1"],["initiator","B","B1"],["flex","B","B2"]]:[["sentinel","A","A1"],["duelist","A","A2"],["controller","B","B1"],["initiator","B","B2"],["flex","M","M1"]])
+    :[["sentinel","A","A1"],["duelist","A","A2"],["controller","B","B1"],["initiator","C","C1"],["flex","C","C2"]];
+  for (const S0 of sites){ const others=sites.filter(x=>x!==S0);
+    o[S0]=two?[["sentinel",S0,S0+"1"],["duelist",S0,S0+"2"],["initiator",S0,S0+"3"],["controller",others[0],others[0]+"1"],["flex",others[0],others[0]+"2"]]
+      :[["sentinel",S0,S0+"1"],["duelist",S0,S0+"2"],["initiator",S0,S0+"3"],["controller",others[0],others[0]+"1"],["flex",others[1],others[1]+"1"]]; }
+  return o; }
+function utilDef(m){ const sites=Object.keys(m.sites), o={atk:{},def:{},area:{}}, XY=v=>v?[Math.round(v.x??v[0]),Math.round(v.y??v[1])]:null;
+  for (const S0 of sites){ const L0=laneInfo(m,S0,m.lanes[S0][0]), others=sites.filter(x=>x!==S0), O=laneInfo(m,others[0],m.lanes[others[0]][0]), site=PT(m.sites[S0]), sm=(m._smk0||m.smokes)[S0]||[];
+    o.atk[S0]={smoke1:XY(sm[0]),smoke2:XY(sm[1]),smoke3:XY(sm[2]),recon:XY(site),flash:XY(L0.entry),stun:XY(site),molly:XY(site),trap:XY(O.via)}; }
+  const dsm=m._dsmk0||m.defSmokes;
+  for (const [key,lay] of Object.entries(defLayouts(m))){ const d={}, ar={}; for (const [role,area] of lay){
+      if (role==="sentinel"&&area!=="M"){ d.trap=XY(laneInfo(m,area,m.lanes[area][0]).entry); const L1=m.lanes[area][1]; d.cam=L1?XY(laneInfo(m,area,L1).entry):null; ar.trap=ar.cam=area; }
+      if (role==="controller"){ const s0=(dsm[area==="M"&&dsm.M?"M":area]||dsm[sites[0]]||[])[0]; d.smoke=XY(s0); ar.smoke=area; }
+      if (role==="initiator"&&area!=="M"){ d.recon=XY(laneInfo(m,area,m.lanes[area][0]).via); ar.recon=area; } }
+    o.def[key]=d; o.area[key]=ar; }
+  return o; }
+// 自動の場所に、ツールで決めた場所を重ねる。null＝使わない
+function utilOf(m,side,key){ const D=(m._udef=m._udef||utilDef(m))[side][key]||{}, U=((m.util||{})[side]||{})[key]||{}, o={};
+  for (const k of new Set([...Object.keys(D),...Object.keys(U)])){ const v=U[k]!==undefined?U[k]:D[k]; o[k]=v?{x:v[0],y:v[1]}:null; }
+  return o; }
+function syncSmokes(m){ if(!m.util) return; m._smk0=m._smk0||JSON.parse(JSON.stringify(m.smokes)); m._udef=null;
+  const nm=v=>{ let b="指定の場所",bd=1e9; for(const c of m.callouts||[]){ if(/スポーン/.test(c[0])) continue; const d=Math.hypot(c[1]-v.x,c[2]-v.y); if(d<bd){bd=d;b=c[0];} } return b; };
+  for (const S0 of Object.keys(m.sites)){ const q=utilOf(m,"atk",S0); m.smokes[S0]=[q.smoke1,q.smoke2,q.smoke3].filter(Boolean).map(v=>[v.x,v.y,nm(v)]); } }
 function genAttack(m,id){
   const sites=Object.keys(m.sites), plans=[], spawn=PT(m.atkSpawn);
   const midP=m.mid?PT(m.mid):null;
@@ -46,7 +72,7 @@ function genAttack(m,id){
   const mk=(S0,kind,fakeSite)=>{
     const L=m.lanes[S0].map(l=>laneInfo(m,S0,l)), L0=L[0], L1=L[1]||L[0];
     const others=sites.filter(x=>x!==S0), O=laneInfo(m,others[0],m.lanes[others[0]][0]);
-    const site=PT(m.sites[S0]);
+    const site=PT(m.sites[S0]), UA=utilOf(m,"atk",S0), uPush=(sl,ty,t,q)=>{ if(q) sl.u.push({t,type:ty,x:Math.round(q.x),y:Math.round(q.y)}); };
     const slots=[{role:"duelist",k:[],u:[]},{role:"initiator",k:[],u:[]},{role:"controller",k:[],u:[]},{role:"flex",k:[],u:[]},{role:"sentinel",k:[],u:[]}];
     const [du,ini,con,fx,se]=slots;
     let E, notes=[];
@@ -67,7 +93,7 @@ function genAttack(m,id){
       du.k.push([0,...K3(dPos.du)],[C.du,...K3(stageOf.du)]); ini.k.push([0,...K3(dPos.ini)],[C.ini,...K3(stageOf.ini)]);
       con.k.push([0,...K3(dPos.con)],[C.con,...K3(stageOf.con)]); fx.k.push([0,...K3(dPos.fx)],[C.fx,...K3(stageOf.fx)]);
       se.k.push([0,...K3(dPos.se)]);
-      se.u.push({t:Math.ceil(tt(spawn,dPos.se))+1,type:"trap",x:dPos.se.x,y:dPos.se.y});
+      uPush(se,"trap",Math.ceil(tt(spawn,dPos.se))+1,UA.trap);
       if (kind==="fake"){
         ini.u.push({t:16,type:"recon",x:O.site.x,y:O.site.y}); fx.u.push({t:17,type:"molly",x:O.entry.x,y:O.entry.y});
         notes.push([0,`デフォルト。2人は${others[0]}（${O.name}）で音を出す`],[16,`${others[0]}にスキルを使ってフェイク`],[22,`${S0}に寄せる`]);
@@ -75,10 +101,9 @@ function genAttack(m,id){
       se.k.push([E+4,...K3(midP?off(midP,0,0):off(L0.via,0,0))]);
     }
     // エグゼ
-    const smk=m.smokes[S0].slice(0,3);
-    smk.forEach((s,i)=>con.u.push({t:E-2+i*0.5,type:"smoke",x:s[0],y:s[1]}));
-    ini.u.push({t:E-3,type:"recon",x:site.x,y:site.y}); ini.u.push({t:E,type:"flash",x:L0.entry.x,y:L0.entry.y});
-    fx.u.push({t:E-0.5,type:"stun",x:site.x,y:site.y});
+    [UA.smoke1,UA.smoke2,UA.smoke3].filter(Boolean).forEach((q,i)=>uPush(con,"smoke",E-2+i*0.5,q));
+    uPush(ini,"recon",E-3,UA.recon); uPush(ini,"flash",E,UA.flash);
+    uPush(fx,"stun",E-0.5,UA.stun);
     du.k.push([E,...K3(L0.entry)],[E+2,...K3(off(site,14,-14))]);
     ini.k.push([E+1.5,...K3(L0.entry)],[E+4,...K3(off(site,-22,14))]);
     fx.k.push([E,...K3(L1.entry)],[E+3,...K3(off(site,20,22))]);
@@ -87,7 +112,7 @@ function genAttack(m,id){
     const P=Math.round(E+2+tt(L0.entry,site)+3);
     // 設置後
     du.k.push([P+2,...K3(off(site,-14,-12))]); ini.k.push([P+2,...K3(L0.hold)]); fx.k.push([P+2,...K3(L1.hold)]); con.k.push([P+3,...K3(L0.stage)]);
-    ini.u.push({t:P+22,type:"molly",x:site.x,y:site.y});
+    uPush(ini,"molly",P+22,UA.molly);
     notes.push([E-2,`スモーク：${smokeTxt(S0)}`],[E,"フラッシュに合わせて同時に入る"],[P,`設置。${L0.name}${L1!==L0?`・${L1.name}`:""}側に散って守る`]);
     const name=kind==="rush"?`${S0}ラッシュ（${L0.name}${L1!==L0?`＋${L1.name}`:""}）`:kind==="fake"?`${others[0]}フェイク → ${S0}エグゼ`:`デフォルト → ${S0}エグゼキュート`;
     const desc=kind==="rush"?`開始から${S0}へ一気に寄せて、スモーク・フラッシュに合わせて入る速攻。`:kind==="fake"?`2人が${others[0]}で音とスキルを使って守りを動かしてから、${S0}に5人で入る。`:`序盤は${L0.name}${L1!==L0?`・${L1.name}`:""}に散って情報を取り、${E}秒ごろ${S0}にまとめて入る。`;
@@ -105,26 +130,24 @@ function genDefense(m,id){
     posts[S0+"1"]=L[0].hold; posts[S0+"2"]=L[1]?L[1].hold:off(site,-12,-14); posts[S0+"3"]=off(site,10,-16); }
   if (m.posts) for(const [k,v] of Object.entries(m.posts)) posts[k]=off({x:v[0],y:v[1]},0,0); // マップごとに手で決めた定位置（遮蔽の裏）
   const mid=m.midDef?PT(m.midDef):PT(m.defSpawn); posts.M1={x:Math.round(mid.x),y:Math.round(mid.y)};
-  const ds=(area)=>(m.defSmokes[area]||m.defSmokes[sites[0]]||[])[0];
-  const trapAt=S0=>{const L=laneInfo(m,S0,m.lanes[S0][0]); return L.entry;};
-  const mkSlots=(layout)=>{ // layout: [[role,area,post]]
+  const mkSlots=(layout,key)=>{ // layout: [[role,area,post]]。key＝作戦（std/A/B）。スキルの場所は utilOf（ツールで決めた場所か自動）
+    const UD=utilOf(m,"def",key), at=(q,o)=>q?[{...o,x:Math.round(q.x),y:Math.round(q.y)}]:[];
     return layout.map(([role,area,post])=>{ const u=[];
-      if (role==="sentinel"&&area!=="M"){ const e=trapAt(area); u.push({t:-20,type:"trap",x:e.x,y:e.y,any:1}); const L1=m.lanes[area][1]; if(L1){const e2=laneInfo(m,area,L1).entry; u.push({t:-18,type:"cam",x:e2.x,y:e2.y,any:1});} } // any＝場所は決め打ちではない（入口の決まりに従う）
-      if (role==="controller"){ const s=ds(area==="M"&&m.defSmokes.M?"M":area); if(s) u.push({t:m.defSmokeT??2,type:"smoke",x:s[0],y:s[1]}); }
-      if (role==="initiator"&&area!=="M"){ const L=laneInfo(m,area,m.lanes[area][0]); u.push({t:10,type:"recon",x:L.via.x,y:L.via.y}); }
+      if (role==="sentinel"&&area!=="M"){ u.push(...at(UD.trap,{t:-20,type:"trap",any:1}),...at(UD.cam,{t:-18,type:"cam",any:1})); } // any＝持っていないキャラは感知トラップで代用
+      if (role==="controller") u.push(...at(UD.smoke,{t:m.defSmokeT??2,type:"smoke"}));
+      if (role==="initiator"&&area!=="M") u.push(...at(UD.recon,{t:10,type:"recon"}));
       return {role,area,post,u}; }); };
+  const LAY=defLayouts(m);
   const plans=[];
   const two=sites.length===2, hasMid=!!m.midDef;
-  const std=two?(hasMid?[["sentinel","A","A1"],["duelist","A","A2"],["controller","M","M1"],["initiator","B","B1"],["flex","B","B2"]]:[["sentinel","A","A1"],["duelist","A","A2"],["controller","B","B1"],["initiator","B","B2"],["flex","M","M1"]])
-    :[["sentinel","A","A1"],["duelist","A","A2"],["controller","B","B1"],["initiator","C","C1"],["flex","C","C2"]];
+  const std=LAY.std;
   const stdName=two?(hasMid?"標準 2-1-2（A2・中央1・B2）":"標準 2-1-2（A2・B2・ローテ役1）"):"標準 2-1-2（A2・B1・C2）";
   const note="守りのスモーク位置は攻略記事の守りの定番。人数配分と立ち位置は一般的な形から組み立てたもの。";
-  plans.push({id:`${id}_d_std`,basis:"スモークのみ出典",src:srcs,basisNote:note,name:stdName,desc:"各サイトの入口を見る基本の配置。中央（またはローテ役）は攻めが寄った方へ動く。",posts,agentU:mapAgentU(m,"def"),slots:mkSlots(std)});
+  plans.push({id:`${id}_d_std`,basis:"スモークのみ出典",src:srcs,basisNote:note,name:stdName,desc:"各サイトの入口を見る基本の配置。中央（またはローテ役）は攻めが寄った方へ動く。",posts,agentU:mapAgentU(m,"def"),slots:mkSlots(std,"std")});
   for (const S0 of sites){
     const others=sites.filter(x=>x!==S0);
-    const lay=two?[["sentinel",S0,S0+"1"],["duelist",S0,S0+"2"],["initiator",S0,S0+"3"],["controller",others[0],others[0]+"1"],["flex",others[0],others[0]+"2"]]
-      :[["sentinel",S0,S0+"1"],["duelist",S0,S0+"2"],["initiator",S0,S0+"3"],["controller",others[0],others[0]+"1"],["flex",others[1],others[1]+"1"]];
-    plans.push({id:`${id}_d_stack_${S0}`,basis:"組み立て",src:srcs,basisNote:"読み（スタック）の形として組み立てたもの。"+note,name:`${S0}厚め（3人で${S0}）`,desc:`${S0}に来ると読んで3人で守り、他は少人数で情報を取る。`,posts,agentU:mapAgentU(m,"def"),slots:mkSlots(lay)});
+    const lay=LAY[S0];
+    plans.push({id:`${id}_d_stack_${S0}`,basis:"組み立て",src:srcs,basisNote:"読み（スタック）の形として組み立てたもの。"+note,name:`${S0}厚め（3人で${S0}）`,desc:`${S0}に来ると読んで3人で守り、他は少人数で情報を取る。`,posts,agentU:mapAgentU(m,"def"),slots:mkSlots(lay,S0)});
   }
   return plans;
 }
@@ -151,7 +174,7 @@ function useMap(id){
     RETAKE_INTO[S0]=[[0,0],[-18,-12],[18,12],[-12,18],[12,-18]].map(([dx,dy])=>off(s,dx,dy));
     RETAKE_SMOKE[S0]=(RETAKE_SPOT[id]&&RETAKE_SPOT[id][S0]||[]).map(([x,y])=>({x,y})); // リテイクのスモーク：攻めが入ってきた入口（メインなど）。自動で選ぶとサイトの中や守りの道に出たので、地図で確かめた表を使う
   }
-  if (!m._plans){
+  if (!m._plans){ syncSmokes(m);
     const gA=genAttack(m,id), gD=genDefense(m,id);
     const A=m.atkPlans?m.atkPlans.map(sp=>planFromSpec(m,id,sp)):[], D=m.defPlans?m.defPlans.map(sp=>defFromSpec(m,id,sp)):[];
     // 作り込んだプランを先に。自動のプランは「組み立て」として後ろに残す

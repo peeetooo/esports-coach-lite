@@ -139,16 +139,16 @@ function gameTrait(p,r,b,f){
   if (!GM||!r.mt) return null;
   const T=p.team==="atk"?r.mt.atk:(r.mt.atk==="X"?"Y":"X"), O=T==="X"?"Y":"X", st=GM.st[T][p.ag]; if(!st) return null;
   const oppSkill=Object.values(GM.st[O]).reduce((s,x)=>s+x.skill,0)/5;
-  const ab=st.ab||[], has=k=>ab.includes(k), n=r.mt.n, atk=p.team==="atk";
-  const cond=T===GM.me?GM.cond+6*GM.my.players.filter(x=>(x.ab||[]).includes("mood")).length:75, cm=GK.condLo+(1-GK.condLo)*Math.min(1,cond/70);
-  const abK=(1+0.025*clamp(st.form||0,-2,2))*(has("entry")&&atk?1.05:1)*(has("anchor")&&!atk?1.05:1)*(has("late")&&n>=10?1.05:1)*(has("pistol")&&(n===1||n===13)?1.1:1); // 調子と特殊能力
+  const L=k=>abLv(st,k), n=r.mt.n, atk=p.team==="atk";
+  const cond=T===GM.me?GM.cond+GM.my.players.reduce((a,x)=>a+[0,3,8][abLv(x,"mood")],0):75, cm=GK.condLo+(1-GK.condLo)*Math.min(1,cond/70);
+  const abK=(1+0.025*clamp(st.form||0,-2,2))*(atk?[1,1.025,1.07][L("entry")]:[1,1.025,1.07][L("anchor")])*(n>=10?[1,1.025,1.07][L("late")]:1)*(n===1||n===13?[1,1.05,1.12][L("pistol")]:1); // 調子と特殊能力
   const moodK=T===GM.me?((GM.mood??50)-50)/50:0, mEff=clamp(st.mental+10*moodK,1,99); // 雰囲気：良いとメンタルが底上げされ、撃ち合いも少し良くなる
   let form=1-GK.formVar*(1-mEff/100)*h01(f+"form");
   if (T===GM.me&&GM.boostN===r.mt.n) form*=1.04; // タイムアウト明けの1ラウンドは集中している
-  if (has("calm")) form=Math.max(form,1);
+  if (L("calm")===2) form=Math.max(form,1); else if (L("calm")===1&&form<1) form+=(1-form)*0.5;
   return { aim:Math.exp(GK.aimE*(rating(st)-50))*cm*abK*(1+0.03*moodK), form,
-           rx:clamp(0.85-0.006*st.sense-(has("react")?0.12:0),0.15,0.85), eager:st.sense<45&&h01(b+"eager")<0.4, hes:has("cover")?0:h01(f+"hes")*clamp(1-st.sense/120,0.2,1),
-           dk:clamp(0.8+0.004*oppSkill,0.7,1.3)*(has("trick")?0.8:1), men:has("clutch")?1:mEff/100 };
+           rx:clamp(0.85-0.006*st.sense-[0,0.06,0.15][L("react")],0.15,0.85), eager:st.sense<45&&h01(b+"eager")<0.4, hes:[1,0.5,0][L("cover")]*h01(f+"hes")*clamp(1-st.sense/120,0.2,1),
+           dk:clamp(0.8+0.004*oppSkill,0.7,1.3)*[1,0.9,0.75][L("trick")], men:L("clutch")===2?1:L("clutch")===1?(1+mEff/100)/2:mEff/100 };
 }
 
 // ---- 作戦の指示をシミュレーターの作戦選びに反映 ----
@@ -294,13 +294,13 @@ body.gmatch #gbot{display:flex}
 .gtile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 1px 5px;border-radius:10px;border:1px solid var(--line);background:#161a23;color:var(--text);position:relative;min-width:0}
 .gtile .nm{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;max-width:100%}.gtile .nm i{font-style:normal}.gtile .fm{font-size:9px;font-weight:800}
 .gtile .g4{display:grid;grid-template-columns:1fr;gap:1px;width:100%;margin-top:2px;padding:3px 0 0;border-top:1px solid #262c38}.gtile .g4>span{position:relative;display:flex;justify-content:space-between;align-items:center;white-space:nowrap;padding:0 5px 0 3px}.gtile .g4 i{font-style:normal;font-size:9px;color:#9aa3b5;letter-spacing:-.06em}.gtile .g4 .gr{font-size:13.5px;line-height:1.15}.gtile .g4 em{position:absolute;right:-1px;top:-2px;font-style:normal;font-size:7px;color:#4ade80}.gtile .g4 .dn em{color:#ff7a7f}
-.gtile .g4 .up{animation:gflash 1.2s ease-out}.gtile .abn{position:absolute;top:3px;right:4px;font-size:9px;font-weight:800;color:#c9a8ff}
+.gtile .g4 .up{animation:gflash 1.2s ease-out}.gtile .abn{position:absolute;top:3px;right:4px;font-size:9px;font-weight:800;display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
 .gfoot{display:flex;justify-content:center;gap:18px}.gfoot button{background:none;border:none;color:var(--muted);font-size:12px;padding:4px 8px}
 .gdet{display:grid;gap:6px}.gdet>div{display:grid;grid-template-columns:70px 34px 1fr;align-items:center;gap:8px;font-size:13px}.gdet .gr{font-size:16px}
 .gvs .pw .gr{font-size:30px}.gcand u .gr{font-size:24px}.gcand .gst .gr{font-size:14px}
 .fit .gopp{padding:3px 0}.gopp .v .gr{font-size:13px;margin-left:2px}
 #gconf{position:fixed;inset:0;z-index:99;pointer-events:none;display:none}
-#gfx.rk,#gfx.ab{gap:14px;background:radial-gradient(80% 50% at 50% 40%,#3a2c0acc,#080a0ef2 70%)}#gfx.ab{background:radial-gradient(80% 50% at 50% 40%,#3b1f6acc,#080a0ef2 70%)}
+#gfx.rk,#gfx.ab{gap:14px;background:radial-gradient(80% 50% at 50% 40%,#3a2c0acc,#080a0ef2 70%)}#gfx.ab{background:radial-gradient(80% 50% at 50% 40%,#3b1f6acc,#080a0ef2 70%)}#gfx.ab1{background:radial-gradient(80% 50% at 50% 40%,#0f3458cc,#080a0ef2 70%)}#gfx.ab1 .abh{color:#7cc8ff;text-shadow:0 0 18px #3aa0ff}#gfx.ab1 .abf .gface{box-shadow:0 0 26px #3aa0ff}#gfx.ab1 .abn2{text-shadow:0 0 16px #7cc8ff}#gfx.ab2{background:radial-gradient(80% 50% at 50% 40%,#5a3e08dd,#080a0ef2 70%)}#gfx.ab2 .abh{color:#f5c14b;font-size:34px;text-shadow:0 0 22px #ff9d3c}#gfx.ab2 .abf .gface{box-shadow:0 0 36px #f5c14b}#gfx.ab2 .abn2{color:#ffe28a;text-shadow:0 0 20px #f5c14b}
 .rkh{font-size:30px;font-weight:800;color:var(--acc);letter-spacing:.06em;animation:gzoom .5s cubic-bezier(.2,1.6,.4,1);text-shadow:0 0 18px #f5c14b88}.rkh.big{font-size:38px;animation:gzoom .5s cubic-bezier(.2,1.6,.4,1),gshake .5s .1s}
 .rkl{display:grid;gap:8px;width:min(340px,100%)}.rkr{display:grid;grid-template-columns:auto 1fr auto auto auto;align-items:center;gap:10px;background:#161a23;border:1px solid var(--line);border-radius:12px;padding:8px 12px;opacity:0;animation:gup .35s cubic-bezier(.2,.9,.3,1) forwards}
 .rkr.big{border-color:var(--acc);box-shadow:0 0 16px #f5c14b66}.rkr .w{font-weight:800;font-size:14px}.rkr .w small{display:block;color:var(--muted)!important;font-size:11px!important;font-weight:600}.rkr .a{color:var(--muted);font-weight:800;font-size:16px}.rkr .ar{color:var(--faint);font-size:10px}
@@ -360,13 +360,13 @@ function gameBoot(){
   gameDom(); sliceChars(); G=LS(GKEY);
   if (QP.has("gdbg")) window.__dbg=code=>eval(code); // 検査用
   if (QP.has("gsim")) return gsim();
-  if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0;
+  if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0, sps=0;
     for(let g=0;g<N;g++){ newGame("t"); G.players=G.draft.map(c=>pick(c)); delete G.draft; G.igl=null;
       for(let m=0;m<9;m++){ G.stage=Math.floor(m/3); G.mi=m%3; newBoard(); while(G.pos<BOARD_N-1){ let hi=rnd(0,3); if(smart) hi=G.hand.map((c,i)=>[c.n+(G.cond<70&&c.k==="rest"?-3:0)+(G.cond<60&&c.k==="scrim"?3:0),i]).sort((a,b)=>a[0]-b[0])[0][1]; doCard(hi,rnd(0,4)); turns[m]++; }
         sum[m]+=avgOf(G.players)*(GK.condLo+(1-GK.condLo)*Math.min(1,G.cond/70)>=1?1:1); const d=[]; G.players.forEach((p,i)=>{ addStat(d,i,pick(STATS)[0],1); if(Math.random()<0.5) addStat(d,i,pick(STATS)[0],1); }); G.cond=clamp(G.cond-8,0,100);
         if (m%3===2&&m<8) G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,3); }), G.cond=clamp(G.cond+20,0,100); }
-      abs+=G.players.reduce((a,p)=>a+(p.ab||[]).length,0); }
-    const pre=document.createElement("pre"); pre.id="out"; pre.textContent=JSON.stringify({rating:sum.map(x=>Math.round(x/N*10)/10),turns:turns.map(x=>Math.round(x/N*10)/10),abil:abs/N,cond:G.cond}); document.body.appendChild(pre); return; }
+      abs+=G.players.reduce((a,p)=>a+(p.ab||[]).length,0); sps=(sps||0)+G.players.reduce((a,p)=>a+(p.sp||[]).length,0); }
+    const pre=document.createElement("pre"); pre.id="out"; pre.textContent=JSON.stringify({rating:sum.map(x=>Math.round(x/N*10)/10),turns:turns.map(x=>Math.round(x/N*10)/10),abil:abs/N,sp:sps/N,cond:G.cond}); document.body.appendChild(pre); return; }
   titleScreen();
 }
 function titleScreen(){
@@ -401,8 +401,22 @@ const CARD_W=[["shoot",3],["tactic",3],["skill",3],["mental",2],["scrim",2],["so
 const TYPE_STAT={"エイム型":"aim","頭脳派":"sense","スキル職人":"skill","鉄のメンタル":"mental"};
 const FORM_JA=["絶不調","不調","普通","好調","絶好調"], FORM_COL=["#8b6bff","#5aa2ff","#8a93a6","#ffb14a","#ff5d6c"];
 // 特殊能力：特訓マスで覚える。1人3つまで。効き目は gameTrait で試合に反映する
-const ABIL={clutch:{n:"クラッチ",d:"人数不利でも撃ち負けにくい"},entry:{n:"切り込み隊長",d:"攻めのとき撃ち合いに強い"},anchor:{n:"守護神",d:"守りのとき撃ち合いに強い"},calm:{n:"安定感",d:"出来の波がなくなる"},
-  react:{n:"反応速度",d:"敵を見てからの動き出しが速い"},brain:{n:"司令塔",d:"IGLを任せると読みと切り返しが増える"},cover:{n:"カバーの達人",d:"ためらわずに撃ち合いに入れる"},trick:{n:"スキル巧者",d:"相手のスキルに邪魔されにくい"},late:{n:"終盤の鬼",d:"10ラウンド目以降に強くなる"},pistol:{n:"ピストル名人",d:"ピストルラウンドにとても強い"},mood:{n:"ムードメーカー",d:"チームの体調が落ちにくくなる"}};
+const ABIL={ // n/d＝普通能力（取りやすい）、sn/sd＝特殊能力（その上位版。取りにくい）
+  clutch:{n:"粘り強さ",d:"人数不利でも少し崩れにくい",sn:"クラッチの鬼",sd:"人数不利でもまったく崩れない"},
+  entry:{n:"切り込み",d:"攻めのとき撃ち合いに少し強い",sn:"切り込み隊長",sd:"攻めのとき撃ち合いにとても強い"},
+  anchor:{n:"守備職人",d:"守りのとき撃ち合いに少し強い",sn:"守護神",sd:"守りのとき撃ち合いにとても強い"},
+  calm:{n:"安定感",d:"出来の波が小さい",sn:"鉄の心",sd:"出来の波がまったくない"},
+  react:{n:"好反応",d:"敵を見てからの動き出しが少し速い",sn:"神反応",sd:"敵を見てからの動き出しがとても速い"},
+  brain:{n:"作戦家",d:"IGLを任せると読みが少し増える",sn:"司令塔",sd:"IGLを任せると読みと切り返しが大きく増える"},
+  cover:{n:"カバー意識",d:"撃ち合いに入るためらいが減る",sn:"カバーの達人",sd:"ためらわずに撃ち合いに入れる"},
+  trick:{n:"スキル慣れ",d:"相手のスキルに少し邪魔されにくい",sn:"スキル巧者",sd:"相手のスキルにほとんど邪魔されない"},
+  late:{n:"後半型",d:"10ラウンド目以降に少し強い",sn:"終盤の鬼",sd:"10ラウンド目以降にとても強い"},
+  pistol:{n:"ピストル得意",d:"ピストルラウンドに強い",sn:"ピストル名人",sd:"ピストルラウンドにとても強い"},
+  mood:{n:"盛り上げ役",d:"チームの体調が少し落ちにくい",sn:"ムードメーカー",sd:"チームの体調が落ちにくい"}};
+const abLv=(p,k)=>(p.sp||[]).includes(k)?2:(p.ab||[]).includes(k)?1:0;
+const abNm=(k,lv)=>lv===2?ABIL[k].sn:ABIL[k].n, abDs=(k,lv)=>lv===2?ABIL[k].sd:ABIL[k].d;
+const AB_COL=["","#7cc8ff","#f5c14b"], AB_MARK=["","◆","✦"];
+const abCount=p=>(p.ab||[]).length+(p.sp||[]).length;
 let AUTO=false; // 検査用：選択肢を自動で選び、画面を描かない
 const wpick=w=>{ let x=Math.random()*w.reduce((a,e)=>a+e[1],0); for(const e of w){ x-=e[1]; if(x<=0) return e[0]; } return w[0][0]; };
 const drawCard=()=>({k:wpick(CARD_W),n:rnd(1,4)});
@@ -446,11 +460,11 @@ function rankFx(ups,done){
   if (big) timers.push(setTimeout(()=>confetti(90),350));
   timers.push(setTimeout(end,1900+show.length*260+(big?700:0)));
 }
-function abilFx(i,k,done,sub){
+function abilFx(i,k,done,sub,lv=1){
   let e=$("gfx"); if(!e){ e=document.createElement("div"); e.id="gfx"; document.body.appendChild(e); }
   let fin=false; const end=()=>{ if(fin) return; fin=true; clearTimeout(h); e.classList.remove("on","ab"); e.onclick=null; done(); };
-  e.innerHTML=`<div class="abh">特殊能力 GET！</div>${sub?`<div style="font-size:14px;font-weight:800;color:#fff">${sub}</div>`:""}<div class="abf">${faceTok(G.players[i].face,"#c9a8ff")}</div><div class="abn2">${ABIL[k].n}</div><p>${nm(i)}：${ABIL[k].d}</p><small>タップで閉じる</small>`;
-  e.classList.add("on","ab"); e.onclick=end; sfx("big"); confetti(80,["#c9a8ff","#8a4be0","#fff","#f5c14b"]); const h=setTimeout(end,2600);
+  e.innerHTML=`<div class="abh">${lv===2?"特殊能力 GET！！":"能力 GET！"}</div>${sub?`<div style="font-size:14px;font-weight:800;color:#fff;text-align:center">${sub}</div>`:""}<div class="abf">${faceTok(G.players[i].face,AB_COL[lv])}</div><div class="abn2">${AB_MARK[lv]} ${abNm(k,lv)}</div><p>${nm(i)}：${abDs(k,lv)}</p><small>タップで閉じる</small>`;
+  e.classList.remove("ab1","ab2"); e.classList.add("on","ab","ab"+lv); e.onclick=end; sfx(lv===2?"big":"up"); if(lv===2) confetti(160,["#f5c14b","#ffe28a","#fff","#ff9d3c"]); else confetti(50,["#7cc8ff","#3aa0ff","#fff"]); const h=setTimeout(end,lv===2?3200:2200);
 }
 function banner(txt,sub){ let e=$("gban"); if(!e){ e=document.createElement("div"); e.id="gban"; $("main").appendChild(e); }
   e.innerHTML=`<b>${txt}</b>${sub?`<small>${sub}</small>`:""}`; e.classList.remove("on"); void e.offsetWidth; e.classList.add("on"); sfx("ban"); clearTimeout(banner.h); banner.h=setTimeout(()=>e.classList.remove("on"),2300); }
@@ -458,7 +472,7 @@ function playerRows(ps,delta){
   return `<div class="gtiles">${ps.map((p,i)=>`<button class="gtile" data-pi="${i}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span class="nm">${ps===G.players&&i===iglIdx()?`<i style="color:${CALL_COL}">★</i>`:""}${esc(p.name)}</span>
     <span class="fm" style="color:${FORM_COL[formOf(p)+2]}">${FORM_JA[formOf(p)+2]}</span>
     <span class="g4">${STATS.map(([k,ja])=>{ const d=delta&&delta[i]&&delta[i][k]; return `<span class="${d>0?"up":d<0?"dn":""}"><i>${ja==="立ち回り"?"立回り":ja}</i>${grHtml(p[k])}${d>0?"<em>▲</em>":d<0?"<em>▼</em>":""}</span>`; }).join("")}</span>
-    ${(p.ab||[]).length?`<span class="abn">★${p.ab.length}</span>`:""}${(p.c??2)<=1?`<span class="ct">最終年</span>`:""}</button>`).join("")}</div>`;
+    ${abCount(p)?`<span class="abn">${(p.sp||[]).length?`<b style="color:${AB_COL[2]}">✦${p.sp.length}</b>`:""}${(p.ab||[]).length?`<b style="color:${AB_COL[1]}">◆${p.ab.length}</b>`:""}</span>`:""}${(p.c??2)<=1?`<span class="ct">最終年</span>`:""}</button>`).join("")}</div>`;
 }
 // 選手をタップした時の詳しい画面：能力の段階と次の段階までの進み具合、性格、特殊能力、IGLの変更
 function playerDetail(i,back){
@@ -467,7 +481,7 @@ function playerDetail(i,back){
     <div class="gdet">${STATS.map(([k,ja])=>`<div><span>${ja}</span>${grHtml(p[k])}<span class="gbar"><i style="width:${Math.max(4,(((p[k]-15)%10+10)%10)*10+5)}%;background:${GRC[grIdx(p[k])]}"></i></span></div>`).join("")}</div>
     <p class="muted">バーは次の段階までの進み具合です。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
     ${p.per?`<p><b>${PERS[p.per].n}</b>　${PERS[p.per].d}</p>`:""}
-    ${(p.ab||[]).length?p.ab.map(k=>`<p><b style="color:#c9a8ff">★ ${ABIL[k].n}</b>　${ABIL[k].d}</p>`).join(""):`<p class="muted">特殊能力はまだありません。能力が C・B・A・S に届くたびに1つ覚えます。特訓のマスでも覚えられます。</p>`}
+    ${(p.sp||[]).map(k=>`<p><b style="color:${AB_COL[2]}">✦ ${abNm(k,2)}</b>　${abDs(k,2)}</p>`).join("")}${(p.ab||[]).map(k=>`<p><b style="color:${AB_COL[1]}">◆ ${abNm(k,1)}</b>　${abDs(k,1)}</p>`).join("")}<p class="muted">${abCount(p)?"":"能力はまだありません。"}◆普通能力は、能力が C・B・A・S に届くと覚えます。✦特殊能力は普通能力の上位版で、特訓のマスの挑戦か、能力が SS に届いた時にだけ目覚めます（1人4つまで、特殊能力は2つまで）。</p>
     <p class="muted">契約：残り ${p.c??2} 年${(p.c??2)<=1?"（今年で切れます。年の終わりに更新するか決めます）":""}</p>
     ${i===iglIdx()?`<p class="muted">この選手がIGLです。試合中に作戦を決めて声をかけます。</p>`:`<button class="gbtn sm" id="mIgl">IGLにする<small>立ち回りが高いほど、読みと切り返しが増えます</small></button>`}
     <button class="gbtn sm pri" id="mNo">閉じる</button>`);
@@ -496,7 +510,7 @@ function offseason(){ G.bench=G.bench||[];
     if (!exp.length){ O.step="scout"; gsave(); return offseason(); }
     const draw=()=>{ screen(`<div class="gtop"><b>契約の更新</b><span>${yr}年目の終わり</span></div>
       <div class="gcard"><p>2年契約が切れた選手が ${exp.length} 人います。更新できるのは<b>2人まで</b>です。残す選手を選んでください。選ばなかった選手はチームを離れます。</p></div>
-      ${exp.map((p,n)=>`<button class="gbtn gcand cmp ${O.keep.includes(p.name)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}${G.bench.includes(p)?"・ベンチ":""}</em>${(p.ab||[]).length?`<em style="color:#c9a8ff">★${p.ab.length}</em>`:""}</span><u>${O.keep.includes(p.name)?"残す":grHtml(rating(p))}</u></span>${stLine(p)}</button>`).join("")}
+      ${exp.map((p,n)=>`<button class="gbtn gcand cmp ${O.keep.includes(p.name)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}${G.bench.includes(p)?"・ベンチ":""}</em>${(p.sp||[]).length?`<em style="color:${AB_COL[2]}">✦${p.sp.length}</em>`:""}${(p.ab||[]).length?`<em style="color:${AB_COL[1]}">◆${p.ab.length}</em>`:""}</span><u>${O.keep.includes(p.name)?"残す":grHtml(rating(p))}</u></span>${stLine(p)}</button>`).join("")}
       <div style="flex:1"></div><button class="gbtn pri" id="gNext">これで決める（${O.keep.length} / 2人 更新）</button>`,true);
       document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const nm0=exp[+b.dataset.i].name, k=O.keep.indexOf(nm0); if(k>=0) O.keep.splice(k,1); else if(O.keep.length<2) O.keep.push(nm0); gsave(); draw(); });
       $("gNext").onclick=()=>{ const left=[]; for(const p of exp){ if(O.keep.includes(p.name)) p.c=2; else left.push(p.name); }
@@ -547,12 +561,16 @@ function hub(delta,msg){
   if (end) $("gGo").onclick=preMatch; else document.querySelectorAll("[data-card]").forEach(b=>b.onclick=()=>playCard(+b.dataset.card));
 }
 // 能力が C・B・A・S・SS に届くたびに、その能力に合った特殊能力を1つ覚える（1人4つまで）
-const AB_POOL={aim:["entry","anchor","pistol"],sense:["react","brain"],skill:["cover","trick"],mental:["clutch","calm","late","mood"]}, AB_TH=[45,55,65,75,85], AB_MAX=4;
-function grantAb(i,k){ const p=G.players[i]; if(!p) return null; p.ab=p.ab||[]; if(p.ab.length>=AB_MAX) return null; const pool=AB_POOL[k].filter(a=>!p.ab.includes(a)); if(!pool.length) return null; const a=pick(pool); p.ab.push(a); return a; }
+const AB_POOL={aim:["entry","anchor","pistol"],sense:["react","brain"],skill:["cover","trick"],mental:["clutch","calm","late","mood"]}, AB_TH=[45,55,65,75], SP_TH=85, AB_MAX=4, SP_MAX=2;
+const AB_STAT=Object.fromEntries(Object.entries(AB_POOL).flatMap(([s0,ks])=>ks.map(k=>[k,s0])));
+function grantAb(i,k){ const p=G.players[i]; if(!p) return null; p.ab=p.ab||[]; if(abCount(p)>=AB_MAX) return null; const pool=AB_POOL[k].filter(a=>!abLv(p,a)); if(!pool.length) return null; const a=pick(pool); p.ab.push(a); return a; }
+function upAb(i,a){ const p=G.players[i]; if(!p||abLv(p,a)!==1||(p.sp||[]).length>=SP_MAX) return false; p.ab=p.ab.filter(x=>x!==a); (p.sp=p.sp||[]).push(a); return true; }
+function wakeAb(i,k){ const p=G.players[i]; if(!p) return null; const c=AB_POOL[k].filter(a=>abLv(p,a)===1); if(!c.length) return null; const a=pick(c); return upAb(i,a)?a:null; }
 function addStat(delta,i,k,v){ const p=G.players[i], o=p[k]; p[k]=clamp(o+v,1,99); delta[i]=delta[i]||{}; delta[i][k]=(delta[i][k]||0)+(p[k]-o);
-  for(const th of AB_TH) if(o<th&&p[k]>=th){ if(AUTO) grantAb(i,k); else (G.pendAb=G.pendAb||[]).push({i,k,th}); } }
-function abChain(done,any){ const q=G.pendAb&&G.pendAb.shift(); if(!q) return done(any); const a=grantAb(q.i,q.k); gsave(); if(!a) return abChain(done,any);
-  abilFx(q.i,a,()=>abChain(done,true),`${STATS.find(x=>x[0]===q.k)[1]}が ${GRL[grIdx(q.th)]} に届いた！`); }
+  for(const th of AB_TH) if(o<th&&p[k]>=th){ if(AUTO) grantAb(i,k); else (G.pendAb=G.pendAb||[]).push({i,k,th}); }
+  if(o<SP_TH&&p[k]>=SP_TH&&Math.random()<0.4){ if(AUTO) wakeAb(i,k); else (G.pendAb=G.pendAb||[]).push({i,k,th:SP_TH,sp:1}); } }
+function abChain(done,any){ const q=G.pendAb&&G.pendAb.shift(); if(!q) return done(any); let a=q.sp?wakeAb(q.i,q.k):null, lv=2; if(!a){ a=grantAb(q.i,q.k); lv=1; } gsave(); if(!a) return abChain(done,any);
+  abilFx(q.i,a,()=>abChain(done,true),`${STATS.find(x=>x[0]===q.k)[1]}が ${GRL[grIdx(q.th)]} に届いた！`+(lv===2?"<br>眠っていた力が目覚めた！":""),lv); }
 function playCard(hi){
   const c=G.hand[hi]; if(!c) return;
   if (c.k==="solo"&&!AUTO){ modal(`<h3>個人特訓</h3><p>誰を鍛えますか？ その選手の得意な能力が大きく伸び、調子も上がります。</p>${G.players.map((p,i)=>{ const k=soloStat(p); return `<button class="gbtn sm" data-i="${i}" style="display:flex;align-items:center;gap:10px;text-align:left">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${esc(p.name)}　${ROLE_JA[p.ag]}<small>${STATS.find(x=>x[0]===k)[1]} ${grade(p[k])}　${FORM_JA[formOf(p)+2]}</small></span></button>`; }).join("")}<button class="gbtn sm" id="mNo" style="background:none;border:none;color:var(--muted)">やめる</button>`);
@@ -593,12 +611,24 @@ function cardFx(c,from,to,t,done){
   T(hop,650);
 }
 function spSquare(d,msg){
-  const opts=[], ks=Object.keys(ABIL);
-  for(let n=0;n<40&&opts.length<3;n++){ const i=rnd(0,4), k=pick(ks), p=G.players[i]; if((p.ab||[]).length>=AB_MAX||(p.ab||[]).includes(k)||opts.some(o=>o.i===i||o.k===k)) continue; opts.push({i,k}); }
-  const take=o=>{ const p=G.players[o.i]; (p.ab=p.ab||[]).push(o.k); gsave(); const go=()=>hub(d,msg+`<br><b style="color:${SQ.sp.c}">特訓のマス</b>：<b>${nm(o.i)}</b> が「${ABIL[o.k].n}」を身につけました。`); if(AUTO) go(); else abilFx(o.i,o.k,go); };
+  // 特訓：普通能力を1つ覚える（必ず成功）か、持っている普通能力を特殊能力にする挑戦（成功しにくい。失敗するたびに次は成功しやすくなる）
+  const opts=[], ch=[];
+  G.players.forEach((p,i)=>{ if((p.sp||[]).length>=SP_MAX) return; for(const k of p.ab||[]) ch.push({i,k,t:"s"}); });
+  if (ch.length) opts.push(pick(ch));
+  for(let n=0;n<60&&opts.length<3;n++){ const i=rnd(0,4), p=G.players[i], k=pick(Object.keys(ABIL)); if(abCount(p)>=AB_MAX||abLv(p,k)||opts.some(o=>o.i===i||o.k===k)) continue; opts.push({i,k,t:"n"}); }
+  const rate=o=>{ const p=G.players[o.i]; return Math.min(0.35,0.08+0.06*((p.spx||{})[o.k]||0)+(p[AB_STAT[o.k]]>=65?0.05:0)); };
+  const head=`<b style="color:${SQ.sp.c}">特訓のマス</b>：`;
+  const take=o=>{ const p=G.players[o.i]; let lv=1, txt;
+    if (o.t==="s"){
+      if (Math.random()<rate(o)){ upAb(o.i,o.k); lv=2; txt=`<b>${nm(o.i)}</b> の「${ABIL[o.k].n}」が特殊能力「${ABIL[o.k].sn}」に目覚めました！`; }
+      else { (p.spx=p.spx||{})[o.k]=(p.spx[o.k]||0)+1; addStat(d,o.i,AB_STAT[o.k],2); gsave(); sfx("bad");
+        return hub(d,msg+`<br>${head}<b>${nm(o.i)}</b> は「${ABIL[o.k].sn}」まであと一歩でした。手ごたえはあったので、次は成功しやすくなります。`); } }
+    else { (p.ab=p.ab||[]).push(o.k); txt=`<b>${nm(o.i)}</b> が「${ABIL[o.k].n}」を身につけました。`; }
+    gsave(); const go=()=>hub(d,msg+`<br>${head}${txt}`); if(AUTO) go(); else abilFx(o.i,o.k,go,null,lv); };
   if (!opts.length) return hub(d,msg);
   if (AUTO) return take(opts[0]);
-  modal(`<div class="gevh" style="background:${SQ.sp.c}"><i>★</i>特訓</div><h3>特訓のマス</h3><p>コーチがつきっきりで教えます。誰に何を覚えさせますか？（1人4つまで）</p>${opts.map((o,n)=>`<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left">${faceTok(G.players[o.i].face,ROLE_COL[CHAR_OF[G.players[o.i].ag]],"m")}<span>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small></span></button>`).join("")}`);
+  modal(`<div class="gevh" style="background:${SQ.sp.c}"><i>★</i>特訓</div><h3>特訓のマス</h3><p>コーチがつきっきりで教えます。どれにしますか？</p>${opts.map((o,n)=>{ const p=G.players[o.i], sp=o.t==="s";
+    return `<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left;${sp?`border-color:${AB_COL[2]};background:#2a2410`:""}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${sp?`<b style="color:${AB_COL[2]}">✦ 特殊能力に挑戦</b><br>${nm(o.i)} の「${ABIL[o.k].n}」を「${ABIL[o.k].sn}」に<small>成功率 ${Math.round(rate(o)*100)}%　${ABIL[o.k].sd}</small>`:`<b style="color:${AB_COL[1]}">◆ 普通能力</b><br>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small>`}</span></button>`; }).join("")}`);
   document.querySelectorAll("#gmbody [data-sp]").forEach(b=>b.onclick=()=>{ closeModal(); take(opts[+b.dataset.sp]); });
 }
 // ---- 練習のあとのイベント ----
@@ -801,7 +831,7 @@ function pickIgl(delta,msg){
 }
 // 攻めの読み・切り返しの出やすさ（brain.js から呼ばれる）。IGLの立ち回り50で等倍、IGLが倒れていると半分
 function gameIglK(r,res,t){ if(!GM||!r.mt) return 1; const T=r.mt.atk, st=GM.st[T][GM.igl[T]], p=r.players.find(x=>x.team==="atk"&&x.ag===GM.igl[T]); if(!st||!p) return 1;
-  const dead=res.deaths[p.id]!=null&&res.deaths[p.id]<=t; return clamp(0.5+st.sense/100,0.7,1.4)*((st.ab||[]).includes("brain")?1.25:1)*(dead?0.5:1); }
+  const dead=res.deaths[p.id]!=null&&res.deaths[p.id]<=t; return clamp(0.5+st.sense/100,0.7,1.4)*[1,1.1,1.3][abLv(st,"brain")]*(dead?0.5:1); }
 function locName(q){ let b=null,bd=1e9; if(!q) return ""; for(const c of CALLOUTS||[]){ if(/スポーン/.test(c[0])) continue; const d=Math.hypot(c[1]-q.x,c[2]-q.y); if(d<bd){ bd=d; b=c[0]; } } return b||""; }
 const TONE={hot:{k:["っしゃあ！","よし！"],d:["くそっ、やられた！","悪い、落ちた！"],ok:["任せろ！","いくぞ！"],e:["ナイス！！","最高だ！"]},cool:{k:["","…よし。"],d:["すまない、落ちた。","やられた。"],ok:["了解。","問題ない。"],e:["いいね。","悪くない。"]},
   joker:{k:["いただき！","へへ、"],d:["うわ、やられた！","あちゃー、落ちた！"],ok:["おっけー！","まかせて〜"],e:["ナイス〜！","うますぎ！"]},serious:{k:["報告、","よし、"],d:["すみません、やられました。","申し訳ない、落ちました。"],ok:["了解です。","了解、合わせます。"],e:["ナイスです！","この調子でいきましょう"]},
