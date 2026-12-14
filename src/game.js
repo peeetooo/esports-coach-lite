@@ -321,6 +321,10 @@ body.gmatch #gbot{display:flex}
 .gcall.igl{background:linear-gradient(90deg,rgba(92,68,4,.96),rgba(38,30,8,.94));border-left-color:${CALL_COL};color:#fff0bd;box-shadow:0 0 0 1px ${CALL_COL}88}
 .gcall.igl b{color:${CALL_COL}}.gcall em{font-style:normal;font-size:9px;font-weight:800;background:${CALL_COL};color:#1a1403;border-radius:4px;padding:1px 4px;flex:none}
 .gigl{display:inline-block;margin-left:6px;font-size:9px;font-weight:800;background:${CALL_COL};color:#1a1403;border-radius:4px;padding:1px 5px;vertical-align:middle}
+.gplan{position:absolute;z-index:5;display:flex;align-items:baseline;gap:5px;padding:2px 9px;background:rgba(11,13,18,.86);font-weight:800;color:#fff;pointer-events:none;opacity:0;transition:opacity .3s}.gplan.on{opacity:1}
+.gplan i{font-style:normal;font-size:9px;color:var(--muted)}.gplan b{font-size:12px}
+#gplanT{top:4px;left:4px;border-left:4px solid var(--atk);border-radius:0 8px 8px 0}#gplanB{bottom:3px;right:4px;border-right:4px solid var(--def);border-radius:8px 0 0 8px;flex-direction:row-reverse}
+#gplanT.d{border-left-color:var(--def)}#gplanB.a{border-right-color:var(--atk)}
 @keyframes gcin{from{transform:translateX(-105%);opacity:0}to{transform:none;opacity:1}}
 #game input[type=text]{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid var(--line);background:#0b0d11;color:var(--text);font-size:16px}
 `;
@@ -333,8 +337,9 @@ function gameDom(){
   const w=document.createElement("div"); w.id="gwait"; $("main").appendChild(w);
   $("gAll").onclick=()=>{ GM.all=!GM.all; hudBtns(); };
   $("gSpd").onclick=()=>{ GM.speed=GM.speed===1?2:GM.speed===2?4:1; S.speed=GM.speed; if(G){ G.spd=GM.speed; gsave(); } hudBtns(); };
-  $("gSkip").onclick=()=>{ if(!GM||GM.M.over) return; GM.skip=true; hudBtns(); if(S.playing){ S.playing=false; finishRound(); } };
+  $("gSkip").onclick=()=>{ if(!GM||GM.M.over) return; GM.skip=true; hudBtns(); cutHide(); planTags(false); if(S.playing){ S.playing=false; finishRound(); } };
   const gc=document.createElement("div"); gc.id="gcalls"; $("main").appendChild(gc);
+  for(const id of ["gplanT","gplanB"]){ const e=document.createElement("div"); e.id=id; e.className="gplan"; $("main").appendChild(e); }
   setInterval(hudTick,120);
 }
 const show=cls=>{ document.body.classList.remove("gscreen","gmatch"); document.body.classList.add(cls); };
@@ -694,7 +699,7 @@ function nextRound(){
   GM.ask=null;
   const r=mtBuild(M); GM.r=r; S.rounds=[r]; S.ri=0; S.ver++; S.sel=null; S.selUtil=-1;
   if(!GM.sized){ GM.sized=true; resize(); }
-  const watch=shouldWatch(r.mt.n); GM.forceWatch=false; hud(); GM.calls=null; $("gcalls").innerHTML="";
+  const watch=shouldWatch(r.mt.n); GM.forceWatch=false; hud(); GM.calls=null; $("gcalls").innerHTML=""; cutHide(); planTags(watch); r.startT=-4; /* 見るラウンドは頭で攻めと守りの作戦名をカットイン（cutin.js の cutTick）。飛ばすラウンドは出さない */
   if (watch){ $("gwait").classList.remove("on"); S.t=-4; S.speed=GM.speed; S.playing=true; last=performance.now(); draw(); }
   else { S.playing=false; $("gwait").innerHTML=`R${r.mt.n} 進行中…<small>山場以外は結果だけ表示します</small>`; $("gwait").classList.add("on"); setTimeout(()=>{ if(GM&&GM.r===r) finishRound(); },40); }
 }
@@ -731,7 +736,7 @@ function hudBtns(){ if(!GM) return;
 function hudTick(){
   if (!GM||!GM.r||!document.body.classList.contains("gmatch")) return; const r=GM.r, ck=$("gclock");
   if (S.rounds[0]!==r) return;
-  callTick();
+  callTick(); planTick();
   if (ck) ck.textContent=S.playing?(S.t<0?"準備中":fmtE(Math.max(0,100-S.t))):"";
   if (!S.playing&&!r.mt.done) return;
   const c=S._cr; if(!c||!c.deaths) return;
@@ -919,6 +924,15 @@ function showCall(c){
   while(box.children.length>2){ const old=[...box.children].find(x=>!x.classList.contains("igl"))||box.firstChild; if(old===e) box.firstChild.remove(); else old.remove(); } // 一度に出すのは2つまで。IGLのコールを優先して残す
   const life=(c.macro?3800:2600)/Math.sqrt(S.speed||1); setTimeout(()=>{ e.classList.add("out"); setTimeout(()=>e.remove(),380); },life);
 }
+// カットインのあと、ラウンド中は作戦名を左上と右下に小さく残す（12-14 航平）。上下はカットインと同じ並び（上の段→左上、下の段→右下）
+function planTags(on){
+  const rows=on?cutRows():[], T=$("gplanT"), B=$("gplanB"); if(!T) return;
+  [[T,rows[0]],[B,rows[1]]].forEach(([e,x])=>{ e.classList.remove("on"); if(!x){ e.innerHTML=""; return; } e.className="gplan "+(x.side==="atk"?"a":"d"); e.innerHTML=`<i>${x.side==="atk"?"攻め":"守り"}</i><b>${esc(x.name)}</b>`; });
+  $("gcalls").style.right="4px";
+}
+function planTick(){ const T=$("gplanT"), B=$("gplanB"); if(!T||!T.innerHTML) return;
+  const show=S.playing&&!GM.skip&&!$("cutin")?.classList.contains("on")&&!(GM.r&&GM.r.mt.done);
+  if (show!==T.classList.contains("on")){ T.classList.toggle("on",show); B.classList.toggle("on",show); $("gcalls").style.right=show?(B.offsetWidth+10)+"px":"4px"; } }
 function callTick(){
   const r=GM.r; if(!S.playing||r.mt.done) return;
   if (!GM.calls||GM.calls.r!==r){ try{ GM.calls={r,list:buildCalls(r),i:0}; }catch(e){ console.error(e); GM.calls={r,list:[],i:0}; } }

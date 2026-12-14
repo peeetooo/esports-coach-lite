@@ -1,6 +1,6 @@
 // ===== 人っぽさ：選手ごとの癖・角の曲がり方・視線の向き =====
 // 検査用：?nohum=all か ?nohum=path,fov,off,aim,rx,walk,lsn,eager,jp,pre,info で個別に切って勝率への影響を比べる
-const HUM={path:1,fov:1,off:1,aim:1,rx:1,walk:1,lsn:1,eager:1,jp:1,pre:1,info:1,sync:1,start:1,slow:1,wait:1,gaze:1,delay:1,regroup:1,plantNow:1,retake:1,swap:1,lookout:1,flank:1,fake:1,err:1,chase:1,drift:1,mood:1,fidget:1,clock:1,read:1,pick:1,group:1,early:1};
+const HUM={path:1,fov:1,off:1,aim:1,rx:1,walk:1,lsn:1,eager:1,jp:1,pre:1,info:1,sync:1,start:1,slow:1,wait:1,gaze:1,delay:1,regroup:1,plantNow:1,retake:1,swap:1,lookout:1,flank:1,fake:1,err:1,chase:1,drift:1,mood:1,fidget:1,clock:1,read:1,pick:1,group:1,early:1,stackRot:1};
 { const v=new URLSearchParams(location.search).get("nohum"); if(v) for(const k of (v==="all"?Object.keys(HUM):v.split(","))) HUM[k]=0; }
 function hashStr(s){ let h=2166136261; for(const ch of String(s)){ h^=ch.charCodeAt(0); h=Math.imul(h,16777619); } return h>>>0; }
 const h01=s=>hashStr(s)/4294967296;
