@@ -5536,7 +5536,7 @@ const TUT_MATCH=[{t:"ここは試合の画面です",d:"試合は自動で進み
   {sel:"#ghud",t:"スコア",d:"13ラウンド先取です。12ラウンドで攻めと守りが入れ替わります。"},
   {sel:"#main",t:"マップ",d:"青い輪が自分の選手、赤い輪が相手です。顔の右上の印はロール、★はIGLです。下の端に選手のコールが出て、黄色はIGLの作戦コールです。"},
   {sel:"#galive",t:"選手の一覧",d:"倒された選手は薄くなります。"},
-  {sel:"#gTOi",top:1,t:"タイムアウト",d:"1試合に2回、ピンチ（3連敗、相手があと1本）とチャンス（自分があと1本、3連取）で自動で入ります。そこで攻め方や守り方、買い方を指示できます。ハーフタイムにも同じ指示ができます。"},
+  {sel:"#gTOi",top:1,t:"タイムアウト",d:"1試合に2回、ピンチ（3連敗、相手があと1本）とチャンス（自分があと1本、3連取）で自動で入ります。そこで攻め方や守り方を指示できます。買い物は選手が自動で決めます。ハーフタイムにも同じ指示ができます。"},
   {sel:"#gSpd",top:1,t:"速さと見るラウンド",d:"速さは1倍、2倍、4倍で切り替えられます。ふだんは山場のラウンドだけ再生します。「全ラウンド見る」で全部、「結果まで飛ばす」で結果だけになります。"}];
 function draftScreen(){
   const n=G.players.length;
@@ -5589,8 +5589,6 @@ mtPick=function(M,aT,dT,eA,eD){
   if (dT===GM.me&&o.def) force(o.def,catD,DEF_PLANS,"dp",1);
   return pk;
 };
-const _mtBuyType=mtBuyType;
-mtBuyType=function(M,T,n){ const t=_mtBuyType(M,T,n); return GM&&M===GM.M&&T===GM.me&&GM.orders.buy==="bold"&&t==="eco"?"force":t; };
 const _mtBuild=mtBuild;
 mtBuild=function(M){ const r=_mtBuild(M); if(GM&&M===GM.M) decorate(r); return r; };
 function decorate(r){
@@ -6098,7 +6096,7 @@ function preMatch(){
 function mkGM(my,op,cond,side){
   const stOf=ps=>Object.fromEntries(ps.map(p=>[p.ag,p]));
   const me=side||(Math.random()<0.5?"X":"Y"), O=me==="X"?"Y":"X";
-  return {me,O,my,op,cond,st:{[me]:stOf(my.players),[O]:stOf(op.players)},igl:{[me]:AGK[my.igl??1],[O]:AGK[op.igl??1]},orders:{atk:null,def:null,buy:"safe"},to:2,pendTO:false,ask:null,all:false,skip:false,speed:G&&G.spd||1,kd:{},log:[],boostN:0,calmN:0,M:null,r:null};
+  return {me,O,my,op,cond,st:{[me]:stOf(my.players),[O]:stOf(op.players)},igl:{[me]:AGK[my.igl??1],[O]:AGK[op.igl??1]},orders:{atk:null,def:null},to:2,pendTO:false,ask:null,all:false,skip:false,speed:G&&G.spd||1,kd:{},log:[],boostN:0,calmN:0,M:null,r:null};
 }
 function startMatch(){
   const op=oppTeam(G.stage,G.mi);
@@ -6145,7 +6143,7 @@ function tick(){
 function hud(){
   const M=GM.M, r=GM.r, side=r?r.meSide:(mtSide(M.n+1)===GM.me?"atk":"def");
   $("ghud").innerHTML=`<div class="sc"><div class="t me">${esc(GM.my.name)}<small>${side==="atk"?"攻め":"守り"}・${BUY_JA[r?r.eco[side]:"pistol"]}</small></div><div class="n"><span class="a">${myScore()}</span><u>-</u><span class="b">${opScore()}</span></div><div class="t op">${esc(GM.op.name)}<small>${side==="atk"?"守り":"攻め"}・${BUY_JA[r?r.eco[side==="atk"?"def":"atk"]:"pistol"]}</small></div></div>
-    <div class="inf"><span>R${r?r.mt.n:1}</span><span id="gclock"></span><span>${GM.orders.atk||GM.orders.def||GM.orders.buy==="bold"?"指示あり":"作戦は選手におまかせ"}</span></div>`;
+    <div class="inf"><span>R${r?r.mt.n:1}</span><span id="gclock"></span><span>${GM.orders.atk||GM.orders.def?"指示あり":"作戦は選手におまかせ"}</span></div>`;
   hudBtns();
 }
 function hudBtns(){ if(!GM) return;
@@ -6175,14 +6173,13 @@ function orders(why){
   const seg=(key,opts)=>`<div class="gseg" data-k="${key}">${opts.map(([v,l,s])=>`<button data-v="${v??""}" class="${(o[key]??"")===(v??"")?"on":""}">${l}${s?`<small>${s}</small>`:""}</button>`).join("")}</div>`;
   const ti=why==="half"?null:(GM.toInfo||{kind:"pinch",txt:""}); if(ti) sfx("ban");
   const render=()=>{ modal(`${ti?`<div class="gevh" style="background:${ti.kind==="pinch"?"#d43b46":"#d9a520"}"><i>${ti.kind==="pinch"?"！":"★"}</i>${ti.kind==="pinch"?"ピンチ":"チャンス"}</div>`:""}<h3>${why==="half"?"ハーフタイム":"タイムアウト"}　${myScore()} - ${opScore()}</h3>
-    <p class="muted">${why==="half"?"攻守が入れ替わります。":`<b style="color:var(--text)">${ti.txt}</b>次のラウンドは選手が集中します。`}ここからは<b style="color:var(--text)">${nextSide==="atk"?"攻め":"守り"}</b>なので、${nextSide==="atk"?"攻め方":"守り方"}と買い方を決めます。指示は次に変えるまで続きます。</p>
+    <p class="muted">${why==="half"?"攻守が入れ替わります。":`<b style="color:var(--text)">${ti.txt}</b>次のラウンドは選手が集中します。`}ここからは<b style="color:var(--text)">${nextSide==="atk"?"攻め":"守り"}</b>なので、${nextSide==="atk"?"攻め方":"守り方"}を決めます。指示は次に変えるまで続きます。</p>
     ${tendency()}
     <div class="gord">${nextSide==="atk"?`<h4>攻め方</h4>${seg("atk",[[null,"おまかせ"],["rush","速攻","一気に入る"],["exec","じっくり","散ってから入る"],["fake","フェイント","逆を見せる"]])}`
-    :`<h4>守り方</h4>${seg("def",[[null,"おまかせ"],["std","均等","2人・1人・2人"],["A","Aを厚く","Aに3人"],["B","Bを厚く","Bに3人"]])}`}
-    <h4>買い方</h4>${seg("buy",[["safe","堅実","貯めて揃える"],["bold","強気","足りなくても買う"]])}</div>
+    :`<h4>守り方</h4>${seg("def",[[null,"おまかせ"],["std","均等","2人・1人・2人"],["A","Aを厚く","Aに3人"],["B","Bを厚く","Bに3人"]])}`}</div>
     <button class="gbtn pri" id="mGo">この作戦でいく</button>`);
     document.querySelectorAll("#gmbody .gseg button").forEach(b=>b.onclick=()=>{ o[b.parentNode.dataset.k]=b.dataset.v||null; render(); });
-    $("mGo").onclick=()=>{ GM.orders=o; if(!o.buy) o.buy="safe"; closeModal(); GM.forceWatch=true; if(why==="to"){ GM.calmN=M.n+1; GM.boostN=M.n+1; } nextRound(); }; };
+    $("mGo").onclick=()=>{ GM.orders=o; closeModal(); GM.forceWatch=true; if(why==="to"){ GM.calmN=M.n+1; GM.boostN=M.n+1; } nextRound(); }; };
   render();
 }
 function endMatch(){
