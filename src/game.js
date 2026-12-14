@@ -32,11 +32,12 @@ const STAGES=[
 ];
 const KO_ROUND=["準々決勝","準決勝","決勝"];
 const QP=new URLSearchParams(location.search);
-// 能力値が撃ち合いに効く強さ（?gk= で検査用に変えられる）
-const GK=Object.assign({aimE:0.018,formVar:0.12,condLo:0.88},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
+// 能力値が撃ち合いに効く強さ。grow＝自チームの能力の伸び（1で元のまま。上がった量にかけ、端数は確率で切り上げ）、abP＝段階に届いた時に普通能力を覚える確率、spWake＝SSに届いた時に特殊能力に目覚める確率（?gk= で検査用に変えられる）
+const GK=Object.assign({aimE:0.018,formVar:0.12,condLo:0.88,grow:0.6,abP:0.25,spWake:0.2},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
 
 let G=null;   // セーブされる進行状況
 let GM=null;  // 進行中の試合（セーブしない）
+const growAmt=v=>{ const x=v*GK.grow, f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -485,7 +486,7 @@ function playerDetail(i,back){
     <div class="gdet">${STATS.map(([k,ja])=>`<div><span>${ja}</span>${grHtml(p[k])}<span class="gbar"><i style="width:${Math.max(4,(((p[k]-15)%10+10)%10)*10+5)}%;background:${GRC[grIdx(p[k])]}"></i></span></div>`).join("")}</div>
     <p class="muted">バーは次の段階までの進み具合です。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
     ${p.per?`<p><b>${PERS[p.per].n}</b>　${PERS[p.per].d}</p>`:""}
-    ${(p.sp||[]).map(k=>`<p><b style="color:${AB_COL[2]}">✦ ${abNm(k,2)}</b>　${abDs(k,2)}</p>`).join("")}${(p.ab||[]).map(k=>`<p><b style="color:${AB_COL[1]}">◆ ${abNm(k,1)}</b>　${abDs(k,1)}</p>`).join("")}<p class="muted">${abCount(p)?"":"能力はまだありません。"}◆普通能力は、能力が C・B・A・S に届くと覚えます。✦特殊能力は普通能力の上位版で、特訓のマスの挑戦か、能力が SS に届いた時にだけ目覚めます（1人4つまで、特殊能力は2つまで）。</p>
+    ${(p.sp||[]).map(k=>`<p><b style="color:${AB_COL[2]}">✦ ${abNm(k,2)}</b>　${abDs(k,2)}</p>`).join("")}${(p.ab||[]).map(k=>`<p><b style="color:${AB_COL[1]}">◆ ${abNm(k,1)}</b>　${abDs(k,1)}</p>`).join("")}<p class="muted">${abCount(p)?"":"能力はまだありません。"}◆普通能力は、能力が C・B・A・S に届いた時に覚えることがあります。✦特殊能力は普通能力の上位版で、特訓のマスの挑戦か、能力が SS に届いた時にまれに目覚めます（1人4つまで、特殊能力は2つまで）。</p>
     <p class="muted">契約：残り ${p.c??2} 年${(p.c??2)<=1?"（今年で切れます。年の終わりに更新するか決めます）":""}</p>
     ${i===iglIdx()?`<p class="muted">この選手がIGLです。試合中に作戦を決めて声をかけます。</p>`:`<button class="gbtn sm" id="mIgl">IGLにする<small>立ち回りが高いほど、読みと切り返しが増えます</small></button>`}
     <button class="gbtn sm pri" id="mNo">閉じる</button>`);
@@ -564,15 +565,15 @@ function hub(delta,msg){
   if (ups.length) rankFx(ups,abs); else abs();
   if (end) $("gGo").onclick=preMatch; else document.querySelectorAll("[data-card]").forEach(b=>b.onclick=()=>playCard(+b.dataset.card));
 }
-// 能力が C・B・A・S・SS に届くたびに、その能力に合った特殊能力を1つ覚える（1人4つまで）
+// 能力が C・B・A・S・SS に届いた時に確率 GK.abP で、その能力に合った普通能力を1つ覚える（1人4つまで）
 const AB_POOL={aim:["entry","anchor","pistol"],sense:["react","brain"],skill:["cover","trick"],mental:["clutch","calm","late","mood"]}, AB_TH=[45,55,65,75], SP_TH=85, AB_MAX=4, SP_MAX=2;
 const AB_STAT=Object.fromEntries(Object.entries(AB_POOL).flatMap(([s0,ks])=>ks.map(k=>[k,s0])));
 function grantAb(i,k){ const p=G.players[i]; if(!p) return null; p.ab=p.ab||[]; if(abCount(p)>=AB_MAX) return null; const pool=AB_POOL[k].filter(a=>!abLv(p,a)); if(!pool.length) return null; const a=pick(pool); p.ab.push(a); return a; }
 function upAb(i,a){ const p=G.players[i]; if(!p||abLv(p,a)!==1||(p.sp||[]).length>=SP_MAX) return false; p.ab=p.ab.filter(x=>x!==a); (p.sp=p.sp||[]).push(a); return true; }
 function wakeAb(i,k){ const p=G.players[i]; if(!p) return null; const c=AB_POOL[k].filter(a=>abLv(p,a)===1); if(!c.length) return null; const a=pick(c); return upAb(i,a)?a:null; }
-function addStat(delta,i,k,v){ const p=G.players[i], o=p[k]; p[k]=clamp(o+v,1,99); delta[i]=delta[i]||{}; delta[i][k]=(delta[i][k]||0)+(p[k]-o);
-  for(const th of AB_TH) if(o<th&&p[k]>=th){ if(AUTO) grantAb(i,k); else (G.pendAb=G.pendAb||[]).push({i,k,th}); }
-  if(o<SP_TH&&p[k]>=SP_TH&&Math.random()<0.4){ if(AUTO) wakeAb(i,k); else (G.pendAb=G.pendAb||[]).push({i,k,th:SP_TH,sp:1}); } }
+function addStat(delta,i,k,v){ const p=G.players[i], o=p[k]; if(v>0) v=growAmt(v); p[k]=clamp(o+v,1,99); delta[i]=delta[i]||{}; delta[i][k]=(delta[i][k]||0)+(p[k]-o);
+  for(const th of AB_TH) if(o<th&&p[k]>=th&&Math.random()<GK.abP){ if(AUTO) grantAb(i,k); else (G.pendAb=G.pendAb||[]).push({i,k,th}); }
+  if(o<SP_TH&&p[k]>=SP_TH&&Math.random()<GK.spWake){ if(AUTO) wakeAb(i,k); else (G.pendAb=G.pendAb||[]).push({i,k,th:SP_TH,sp:1}); } }
 function abChain(done,any){ const q=G.pendAb&&G.pendAb.shift(); if(!q) return done(any); let a=q.sp?wakeAb(q.i,q.k):null, lv=2; if(!a){ a=grantAb(q.i,q.k); lv=1; } gsave(); if(!a) return abChain(done,any);
   abilFx(q.i,a,()=>abChain(done,true),`${STATS.find(x=>x[0]===q.k)[1]}が ${GRL[grIdx(q.th)]} に届いた！`+(lv===2?"<br>眠っていた力が目覚めた！":""),lv); }
 function playCard(hi){
@@ -584,8 +585,8 @@ function playCard(hi){
 const soloStat=p=>STATS.map(x=>x[0]).sort((a,b)=>p[b]-p[a])[0];
 function doCard(hi,idx){
   const c=G.hand[hi], C=CARDS[c.k], d=[], from=G.pos; let msg="";
-  if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n))); for(const q of G.bench||[]) q[C.s]=clamp(q[C.s]+amtRoll(C.v,c.n),1,99); msg=`${C.n}をしました。`; }
-  else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,amtRoll(1,c.n)); }); for(const q of G.bench||[]) for(const [k] of STATS) q[k]=clamp(q[k]+1,1,99); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
+  if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n))); for(const q of G.bench||[]) q[C.s]=clamp(q[C.s]+growAmt(amtRoll(C.v,c.n)),1,99); msg=`${C.n}をしました。`; }
+  else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,amtRoll(1,c.n)); }); for(const q of G.bench||[]) for(const [k] of STATS) q[k]=clamp(q[k]+growAmt(1),1,99); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
   else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),amtRoll(4,c.n)); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
   else { G.players.forEach((p,i)=>{ if(formOf(p)<0) addForm(i,1); }); addMood(3); msg="しっかり休んでリフレッシュしました。"; }
   addMood(Math.sign(moodBase()-moodOf())*2); // 雰囲気は相性で決まる値へ少しずつ戻る
@@ -620,7 +621,7 @@ function spSquare(d,msg){
   G.players.forEach((p,i)=>{ if((p.sp||[]).length>=SP_MAX) return; for(const k of p.ab||[]) ch.push({i,k,t:"s"}); });
   if (ch.length) opts.push(pick(ch));
   for(let n=0;n<60&&opts.length<3;n++){ const i=rnd(0,4), p=G.players[i], k=pick(Object.keys(ABIL)); if(abCount(p)>=AB_MAX||abLv(p,k)||opts.some(o=>o.i===i||o.k===k)) continue; opts.push({i,k,t:"n"}); }
-  const rate=o=>{ const p=G.players[o.i]; return Math.min(0.35,0.08+0.06*((p.spx||{})[o.k]||0)+(p[AB_STAT[o.k]]>=65?0.05:0)); };
+  const rate=o=>{ const p=G.players[o.i]; return Math.min(0.25,0.05+0.04*((p.spx||{})[o.k]||0)+(p[AB_STAT[o.k]]>=65?0.05:0)); };
   const head=`<b style="color:${SQ.sp.c}">特訓のマス</b>：`;
   const take=o=>{ const p=G.players[o.i]; let lv=1, txt;
     if (o.t==="s"){
