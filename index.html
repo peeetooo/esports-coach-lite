@@ -5423,9 +5423,9 @@ const MY_TEAMC="#3aa0ff", OP_TEAMC="#ff4d55", CALL_COL="#ffd24a";
 const NAME_POOL=["レン","ソラ","カイ","ユウ","ハル","リク","ナギ","トワ","シン","アオ","ジン","ミオ","ケイ","ルイ","セナ","タク","ヒロ","ノア"];
 const OPP_NAMES=["Zed","Kai","Rex","Fox","Neo","Ace","Jin","Leo","Max","Sky","Ion","Ray","Vex","Oz","Dio","Hex"];
 const STAGES=[
-  {name:"ジャパンカップ",sub:"国内大会",ko:false,opp:[{n:"渋谷ネオンズ",p:35},{n:"大阪サンダーリリー",p:39},{n:"札幌フロスト",p:44}]},
-  {name:"アジア選手権",sub:"アジア大会",ko:false,opp:[{n:"ソウル・ヴォルテックス",p:48},{n:"上海ドラゴンフライ",p:52},{n:"バンコク・サイアムスター",p:56}]},
-  {name:"ワールドファイナル",sub:"世界大会",ko:true,opp:[{n:"ベルリン・アイゼン",p:59},{n:"サンパウロ・フェニクス",p:62},{n:"LAスターダスト",p:66}]}
+  {name:"ジャパンカップ",sub:"国内大会",ko:false,opp:[{n:"渋谷ネオンズ",p:36},{n:"大阪サンダーリリー",p:41},{n:"札幌フロスト",p:47}]},
+  {name:"アジア選手権",sub:"アジア大会",ko:false,opp:[{n:"ソウル・ヴォルテックス",p:52},{n:"上海ドラゴンフライ",p:57},{n:"バンコク・サイアムスター",p:62}]},
+  {name:"ワールドファイナル",sub:"世界大会",ko:true,opp:[{n:"ベルリン・アイゼン",p:66},{n:"サンパウロ・フェニクス",p:69},{n:"LAスターダスト",p:74}]}
 ];
 const KO_ROUND=["準々決勝","準決勝","決勝"];
 const QP=new URLSearchParams(location.search);
@@ -5604,7 +5604,7 @@ body.gmatch #gbot{display:flex}
 .gptr{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:8px;height:28px;align-items:end}.gptr b{justify-self:center;text-align:center;font-size:10px;line-height:1.15;color:#fff;white-space:nowrap}.gptr+.gboard{margin-top:4px}.gboard i.match{color:#111}
 .gleg2{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:8px;font-size:10px;color:var(--muted)}.gleg2 span{display:flex;align-items:center;gap:3px}.gleg2 i{width:13px;height:13px;border-radius:3px;display:grid;place-items:center;font-style:normal;font-size:9px;font-weight:800;color:#fff}
 .gcardbtn{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;text-align:left;align-items:center;padding:10px 8px}.gcardbtn u{grid-row:span 3;text-decoration:none;font-size:32px;font-weight:800;color:var(--acc);width:30px;text-align:center}
-.gcardbtn b{font-size:14px}.gcardbtn small{margin:0}.gcardbtn em{font-style:normal;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;color:#fff;justify-self:start}
+.gcardbtn b{font-size:14px}.gmul{font-style:normal;font-size:10px;font-weight:800;margin-left:5px;padding:1px 5px;border-radius:4px;background:var(--acc);color:#16130a;vertical-align:middle}.gcardbtn small{margin:0}.gcardbtn em{font-style:normal;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;color:#fff;justify-self:start}
 .gabs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;font-size:10px;font-weight:800}.gabs span{padding:1px 7px;border-radius:999px;background:#0b0d11;color:var(--muted)}.gabs .ab{background:#8a4be033;color:#c9a8ff}
 #gcalls{position:absolute;left:4px;right:4px;bottom:3px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
 .gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.82);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:2px 10px 2px 4px;font-size:12px;font-weight:700;line-height:1.25;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
@@ -5682,6 +5682,11 @@ const SQ={none:{n:"何もなし",c:"#3a4254",i:""},plus:{n:"成長",c:"#2a7de1",
 const SQ_W=[["none",3],["plus",5],["cond",2],["minus",4],["event",4],["sp",2]];
 const CARDS={shoot:{n:"射撃練習",d:"全員のエイム+1",s:"aim",v:1,c:-3},tactic:{n:"戦術研究",d:"全員の立ち回り+2",s:"sense",v:2,c:-2},skill:{n:"スキル合わせ",d:"全員のスキル+2",s:"skill",v:2,c:-3},mental:{n:"メンタルトレ",d:"全員のメンタル+2、体調+3",s:"mental",v:2,c:3},
   scrim:{n:"練習試合",d:"全員の全能力+1、かなり疲れる",c:-12},solo:{n:"個人特訓",d:"1人を選んで得意を+4、調子も上がる",c:-2},rest:{n:"休養",d:"体調+18、不調の選手が戻る",c:18}};
+// 数字が大きいカードほど練習が濃い（進むマスが多い分、1回の効果が大きい）。端数は確率で切り上げ
+const CARD_M=[0,1,1.3,1.6,2];
+const amtTxt=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return x-f>0.01?`${f}〜${f+1}`:`${f}`; };
+const amtRoll=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
+const cardDesc=c=>{ const n=c.n, k=c.k; return k==="shoot"?`全員のエイム+${amtTxt(1,n)}`:k==="tactic"?`全員の立ち回り+${amtTxt(2,n)}`:k==="skill"?`全員のスキル+${amtTxt(2,n)}`:k==="mental"?`全員のメンタル+${amtTxt(2,n)}、体調+3`:k==="scrim"?`全員の全能力+${amtTxt(1,n)}、かなり疲れる`:k==="solo"?`1人を選んで得意を+${amtTxt(4,n)}、調子も上がる`:`体調+${Math.round(18*CARD_M[n])}、不調の選手が戻る`; };
 const CARD_W=[["shoot",3],["tactic",3],["skill",3],["mental",2],["scrim",2],["solo",2],["rest",3]];
 const TYPE_STAT={"エイム型":"aim","頭脳派":"sense","スキル職人":"skill","鉄のメンタル":"mental"};
 const FORM_JA=["絶不調","不調","普通","好調","絶好調"], FORM_COL=["#8b6bff","#5aa2ff","#8a93a6","#ffb14a","#ff5d6c"];
@@ -5716,8 +5721,8 @@ function hub(delta,msg){
       <div class="gleg2">${["plus","cond","minus","event","sp"].map(t=>`<span><i style="background:${SQ[t].c}">${SQ[t].i}</i>${SQ[t].n}</span>`).join("")}</div></div>
     ${msg?`<div class="gcard glog">${msg}</div>`:""}
     ${end?`<button class="gbtn pri" id="gGo">試合開始<small>${esc(op.name)} 戦</small></button>`:`<h2>カードを1枚選ぶ（数字の分だけ進みます）</h2>
-    <div class="grow2">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}</b><small>${CARDS[c.k].d}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>
-    <p class="glog">小さい数字で刻むほど、試合までにたくさん練習できます。止まるマスも見て選んでください。</p>`}
+    <div class="grow2">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}${c.n>1?`<i class="gmul">×${CARD_M[c.n]}</i>`:""}</b><small>${cardDesc(c)}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>
+    <p class="glog">数字が大きいカードほど1回の効果が大きく（×の表示）、疲れは同じです。小さい数字は効果は普通ですが、試合までの練習回数が増えます。止まるマスも見て選んでください。</p>`}
     <div class="gcard">${playerRows(G.players,delta)}
       <button class="gbtn sm" id="gIgl" style="margin-top:8px">IGLを変える<small>今は ${esc(G.players[iglIdx()].name)}。試合中に作戦を決めて声をかける役です</small></button></div>
     <button class="gbtn sm" id="gTitle" style="background:none;border:none;color:var(--muted)">タイトルへ戻る</button>`);
@@ -5727,18 +5732,18 @@ function hub(delta,msg){
 function addStat(delta,i,k,v){ const p=G.players[i], o=p[k]; p[k]=clamp(o+v,1,99); delta[i]=delta[i]||{}; delta[i][k]=(delta[i][k]||0)+(p[k]-o); }
 function playCard(hi){
   const c=G.hand[hi]; if(!c) return;
-  if (c.k==="solo"&&!AUTO){ modal(`<h3>個人特訓</h3><p>誰を鍛えますか？ その選手の得意な能力が+4され、調子も上がります。</p>${G.players.map((p,i)=>{ const k=soloStat(p); return `<button class="gbtn sm" data-i="${i}" style="display:flex;align-items:center;gap:10px;text-align:left">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${esc(p.name)}　${ROLE_JA[p.ag]}<small>${STATS.find(x=>x[0]===k)[1]} ${p[k]} → ${Math.min(99,p[k]+4)}　${FORM_JA[formOf(p)+2]}</small></span></button>`; }).join("")}<button class="gbtn sm" id="mNo" style="background:none;border:none;color:var(--muted)">やめる</button>`);
+  if (c.k==="solo"&&!AUTO){ modal(`<h3>個人特訓</h3><p>誰を鍛えますか？ その選手の得意な能力が+${amtTxt(4,c.n)}され、調子も上がります。</p>${G.players.map((p,i)=>{ const k=soloStat(p); return `<button class="gbtn sm" data-i="${i}" style="display:flex;align-items:center;gap:10px;text-align:left">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${esc(p.name)}　${ROLE_JA[p.ag]}<small>${STATS.find(x=>x[0]===k)[1]} ${p[k]}　${FORM_JA[formOf(p)+2]}</small></span></button>`; }).join("")}<button class="gbtn sm" id="mNo" style="background:none;border:none;color:var(--muted)">やめる</button>`);
     $("mNo").onclick=closeModal; document.querySelectorAll("#gmbody [data-i]").forEach(b=>b.onclick=()=>{ closeModal(); doCard(hi,+b.dataset.i); }); return; }
   doCard(hi,rnd(0,4));
 }
 const soloStat=p=>TYPE_STAT[p.type]||STATS.map(x=>x[0]).sort((a,b)=>p[b]-p[a])[0];
 function doCard(hi,idx){
   const c=G.hand[hi], C=CARDS[c.k], d=[]; let msg="";
-  if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,C.v+(TYPE_STAT[p.type]===C.s?1:0))); msg=`${C.n}をしました。`; } // 性格が合う選手は+1多く伸びる
-  else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,1); }); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
-  else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),4); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
+  if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n)+(TYPE_STAT[p.type]===C.s?1:0))); msg=`${C.n}をしました。`; } // 性格が合う選手は+1多く伸びる
+  else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,amtRoll(1,c.n)); }); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
+  else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),amtRoll(4,c.n)); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
   else { G.players.forEach((p,i)=>{ if(formOf(p)<0) addForm(i,1); }); msg="しっかり休んでリフレッシュしました。"; }
-  addCond(C.c); G.hand[hi]=drawCard(); G.pos=Math.min(BOARD_N-1,G.pos+c.n);
+  addCond(c.k==="rest"?Math.round(18*CARD_M[c.n]):C.c); G.hand[hi]=drawCard(); G.pos=Math.min(BOARD_N-1,G.pos+c.n);
   const t=G.board[G.pos], i=rnd(0,4);
   if (t==="plus"){ const [k,ja]=pick(STATS); G.players.forEach((p,j)=>addStat(d,j,k,1)); addForm(i,1); msg+=`<br><b style="color:${SQ.plus.c}">成長のマス</b>：手ごたえのある1日でした。全員の${ja}が上がり、<b>${nm(i)}</b> は調子を上げました。`; }
   else if (t==="cond"){ addCond(10); msg+=`<br><b style="color:${SQ.cond.c}">リフレッシュのマス</b>：オフを楽しんで、体調が回復しました。`; }
