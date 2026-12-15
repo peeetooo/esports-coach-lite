@@ -5829,7 +5829,7 @@ function titleScreen(){
   LASTGR=null;
   const cont=G&&G.phase!=="over"&&G.phase!=="clear";
   screen(`<div class="gtitle-hero"><div class="gtitle-bg" style="background-image:url(${TITLE_IMG})"></div><div class="gtitle-txt"><div class="gtitle-sub">ESPORTS TEAM COACHING SIM</div><h1 class="gtitle-h">THE<i>.</i>COACH</h1><div class="gtitle-jp">弱小チームを、世界一へ。</div></div></div>
-    <p class="gtitle-p">選手5人を選んで育て、試合を見守り、要所で作戦を指示。世界大会の優勝を目指します。</p>
+    <p class="gtitle-p">eスポーツチームのコーチとして、世界一を目指してください。</p>
     ${cont?`<button class="gbtn pri" id="gCont">つづきから<small>${esc(G.team)}・${STAGES[G.stage].name}</small></button>`:""}
     <div class="gcard"><h2>チーム名</h2><input type="text" id="gName" maxlength="12" value="${esc(cont?"":(G&&G.team)||"")}" placeholder="例：トウキョウ・ライジング" style="margin-top:6px"></div>
     <button class="gbtn ${cont?"":"pri"}" id="gNew">はじめから</button>`);
