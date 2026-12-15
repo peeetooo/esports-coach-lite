@@ -26,14 +26,14 @@ const MY_TEAMC="#3aa0ff", OP_TEAMC="#ff4d55", CALL_COL="#ffd24a";
 const NAME_POOL=["レン","ソラ","カイ","ユウ","ハル","リク","ナギ","トワ","シン","アオ","ジン","ミオ","ケイ","ルイ","セナ","タク","ヒロ","ノア","イブキ","カナタ","シオン","ユキ","アキ","ライ","ゼン","コウ","テツ","ナオ","マコト","ジュン","ハヤト","リオ","スバル","ミナト","ツバサ","ダイ","ショウ","レイ","キョウ","タイガ"];
 const OPP_NAMES=["Zed","Kai","Rex","Fox","Neo","Ace","Jin","Leo","Max","Sky","Ion","Ray","Vex","Oz","Dio","Hex"];
 const STAGES=[
-  {name:"ジャパンカップ",sub:"国内大会",ko:false,opp:[{n:"渋谷ネオンズ",p:36},{n:"大阪サンダーリリー",p:41},{n:"札幌フロスト",p:47}]},
-  {name:"アジア選手権",sub:"アジア大会",ko:false,opp:[{n:"ソウル・ヴォルテックス",p:52},{n:"上海ドラゴンフライ",p:57},{n:"バンコク・サイアムスター",p:62}]},
-  {name:"ワールドファイナル",sub:"世界大会",ko:true,opp:[{n:"ベルリン・アイゼン",p:66},{n:"サンパウロ・フェニクス",p:69},{n:"LAスターダスト",p:74}]}
+  {name:"ジャパンカップ",sub:"国内大会",ko:false,opp:[{n:"渋谷ネオンズ",p:37},{n:"大阪サンダーリリー",p:40},{n:"札幌フロスト",p:44}]},
+  {name:"アジア選手権",sub:"アジア大会",ko:false,opp:[{n:"ソウル・ヴォルテックス",p:48},{n:"上海ドラゴンフライ",p:52},{n:"バンコク・サイアムスター",p:55}]},
+  {name:"ワールドファイナル",sub:"世界大会",ko:true,opp:[{n:"ベルリン・アイゼン",p:58},{n:"サンパウロ・フェニクス",p:60},{n:"LAスターダスト",p:63}]}
 ];
 const KO_ROUND=["準々決勝","準決勝","決勝"];
 const QP=new URLSearchParams(location.search);
 // 能力値が撃ち合いに効く強さ。grow＝自チームの能力の伸び（1で元のまま。上がった量にかけ、端数は確率で切り上げ）、abP＝段階に届いた時に普通能力を覚える確率、spWake＝SSに届いた時に特殊能力に目覚める確率（?gk= で検査用に変えられる）
-const GK=Object.assign({aimE:0.018,formVar:0.12,condLo:0.88,grow:0.5,abP:0.25,spWake:0.2},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
+const GK=Object.assign({aimE:0.0257,formVar:0.12,condLo:0.88,grow:0.35,abP:0.25,spWake:0.2},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
 
 let G=null;   // セーブされる進行状況
 let GM=null;  // 進行中の試合（セーブしない）
@@ -146,7 +146,7 @@ function draftScreen(){
   $("gTitle").onclick=titleScreen;
   document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const p=G.draft[n][+b.dataset.i]; G.players.push(p); gsave(); draftScreen(); });
 }
-function oppTeam(stage,mi){ const o0=STAGES[stage].opp[mi], o={n:o0.n,p:Math.min(92,o0.p+3*((G&&G.year||1)-1))}, // 年が進むと相手も少しずつ強くなる
+function oppTeam(stage,mi){ const o0=STAGES[stage].opp[mi], o={n:o0.n,p:Math.min(92,o0.p+2*((G&&G.year||1)-1))}, // 年が進むと相手も少しずつ強くなる
    chs=pickChars(k=>h01(o.n+"ch"+k));
   return {name:o.n,p:o.p,igl:(hashStr(o.n+"igl")>>>4)%5,players:AGK.map((ag,i)=>{ const h=k=>Math.round((h01(o.n+ag+k)-0.5)*10); return {ag,ch:chs[ag],name:OPP_NAMES[(hashStr(o.n)+i*3)%OPP_NAMES.length],face:{s:1,i:(hashStr(o.n)+i*7)%32},aim:o.p+h("a"),sense:o.p+h("s"),skill:o.p+h("k"),mental:o.p+h("m")}; })}; }
 
@@ -404,13 +404,13 @@ function gameBoot(){
   gameDom(); sliceChars(); G=LS(GKEY);
   if (QP.has("gdbg")) window.__dbg=code=>eval(code); // 検査用
   if (QP.has("gsim")) return gsim();
-  if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0, sps=0;
+  if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), cs=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0, sps=0;
     for(let g=0;g<N;g++){ newGame("t"); G.players=G.draft.map(c=>pick(c)); delete G.draft; G.igl=null;
       for(let m=0;m<9;m++){ G.stage=Math.floor(m/3); G.mi=m%3; newBoard(); while(G.pos<BOARD_N-1){ let hi=rnd(0,3); if(smart) hi=G.hand.map((c,i)=>[c.n+(G.cond<70&&c.k==="rest"?-3:0)+(G.cond<60&&c.k==="scrim"?3:0),i]).sort((a,b)=>a[0]-b[0])[0][1]; doCard(hi,rnd(0,4)); turns[m]++; }
-        sum[m]+=avgOf(G.players)*(GK.condLo+(1-GK.condLo)*Math.min(1,G.cond/70)>=1?1:1); const d=[]; G.players.forEach((p,i)=>{ addStat(d,i,pick(STATS)[0],1); if(Math.random()<0.5) addStat(d,i,pick(STATS)[0],1); }); G.cond=clamp(G.cond-8,0,100);
+        cs[m]+=G.cond; sum[m]+=avgOf(G.players)*(GK.condLo+(1-GK.condLo)*Math.min(1,G.cond/70)>=1?1:1); const d=[]; G.players.forEach((p,i)=>{ addStat(d,i,pick(STATS)[0],1); if(Math.random()<0.5) addStat(d,i,pick(STATS)[0],1); }); G.cond=clamp(G.cond-14,0,100);
         if (m%3===2&&m<8) G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,3); }), G.cond=clamp(G.cond+20,0,100); }
       abs+=G.players.reduce((a,p)=>a+(p.ab||[]).length,0); sps=(sps||0)+G.players.reduce((a,p)=>a+(p.sp||[]).length,0); }
-    const pre=document.createElement("pre"); pre.id="out"; pre.textContent=JSON.stringify({rating:sum.map(x=>Math.round(x/N*10)/10),turns:turns.map(x=>Math.round(x/N*10)/10),abil:abs/N,sp:sps/N,cond:G.cond}); document.body.appendChild(pre); return; }
+    const pre=document.createElement("pre"); pre.id="out"; pre.textContent=JSON.stringify({rating:sum.map(x=>Math.round(x/N*10)/10),turns:turns.map(x=>Math.round(x/N*10)/10),abil:abs/N,sp:sps/N,cond:cs.map(x=>Math.round(x/N))}); document.body.appendChild(pre); return; }
   titleScreen();
 }
 const TITLE_IMG="__TITLEIMG__";
@@ -433,15 +433,18 @@ const condCls=c=>c<40?"lo":c<70?"mid":"hi";
 const BOARD_N=11;
 const SQ={none:{n:"何もなし",c:"#3a4254",i:""},plus:{n:"成長",c:"#2a7de1",i:"↑"},cond:{n:"リフレッシュ",c:"#27a35a",i:"♪"},minus:{n:"トラブル",c:"#d43b46",i:"！"},event:{n:"出来事",c:"#d9a520",i:"？"},sp:{n:"特訓",c:"#8a4be0",i:"★"},match:{n:"試合",c:"#f2f2f2",i:"試"}};
 const SQ_W=[["none",3],["plus",5],["cond",2],["minus",4],["event",4],["sp",2]];
-const CARDS={shoot:{n:"射撃練習",d:"全員のエイム+1",s:"aim",v:1,c:-3},tactic:{n:"戦術研究",d:"全員の立ち回り+2",s:"sense",v:2,c:-2},skill:{n:"スキル合わせ",d:"全員のスキル+2",s:"skill",v:2,c:-3},mental:{n:"メンタルトレ",d:"全員のメンタル+2、体調+3",s:"mental",v:2,c:3},
-  scrim:{n:"練習試合",d:"全員の全能力+1、かなり疲れる",c:-12},solo:{n:"個人特訓",d:"1人を選んで得意を+4、調子も上がる",c:-2},rest:{n:"休養",d:"体調+18、不調の選手が戻る",c:18}};
+const CARDS={shoot:{n:"射撃練習",d:"全員のエイム+1",s:"aim",v:1,c:-5},tactic:{n:"戦術研究",d:"全員の立ち回り+2",s:"sense",v:2,c:-4},skill:{n:"スキル合わせ",d:"全員のスキル+2",s:"skill",v:2,c:-5},mental:{n:"メンタルトレ",d:"全員のメンタル+2、体調+2",s:"mental",v:2,c:2},
+  scrim:{n:"練習試合",d:"全員の全能力+1、かなり疲れる",c:-16},solo:{n:"個人特訓",d:"1人を選んで得意を+4、調子も上がる",c:-4},rest:{n:"休養",d:"体調+18、不調の選手が戻る",c:18}};
 // 数字が大きいカードほど練習が濃い（進むマスが多い分、1回の効果が大きい）。端数は確率で切り上げ
 const CARD_M=[0,1,1.3,1.6,2];
 // 実際に進めるマス数（試合マスで止まるので、数字が残りマスより大きくても効果は進んだ分だけ）
 const stepsOf=c=>Math.max(1,Math.min(c.n,BOARD_N-1-G.pos));
 const amtTxt=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return x-f>0.01?`${f}〜${f+1}`:`${f}`; };
 const amtRoll=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
-const cardDesc=c=>{ const n=c.n, k=c.k; return k==="shoot"?`全員のエイム ${upTxt(1,n)}`:k==="tactic"?`全員の立ち回り ${upTxt(2,n)}`:k==="skill"?`全員のスキル ${upTxt(2,n)}`:k==="mental"?`全員のメンタル ${upTxt(2,n)}`:k==="scrim"?`全能力 ${upTxt(1,n)}　体調 ↓↓`:k==="solo"?`1人の得意 ${upTxt(4,n)}`:`体調 +${Math.round(18*CARD_M[n])}`; };
+// 体調の増減：練習は数字が大きいほど濃いので、そのぶん疲れる
+const condCost=c=>{ const C=CARDS[c.k]; return c.k==="rest"?Math.round(18*CARD_M[c.n]):C.c<0?Math.round(C.c*CARD_M[c.n]):C.c; };
+const downTxt=v=>v>=0?"":`<br>体調 ${v>-6?"↓":v>-12?"↓↓":"↓↓↓"}`;
+const cardDesc=c=>{ const n=c.n, k=c.k, dn=downTxt(condCost(c)); return k==="shoot"?`全員のエイム ${upTxt(1,n)}${dn}`:k==="tactic"?`全員の立ち回り ${upTxt(2,n)}${dn}`:k==="skill"?`全員のスキル ${upTxt(2,n)}${dn}`:k==="mental"?`全員のメンタル ${upTxt(2,n)}`:k==="scrim"?`全能力 ${upTxt(1,n)}${dn}`:k==="solo"?`1人の得意 ${upTxt(4,n)}${dn}`:`体調 +${Math.round(18*CARD_M[n])}`; };
 const CARD_W=[["shoot",3],["tactic",3],["skill",3],["mental",2],["scrim",2],["solo",2],["rest",3]];
 const TYPE_STAT={"エイム型":"aim","頭脳派":"sense","スキル職人":"skill","鉄のメンタル":"mental"};
 const FORM_JA=["絶不調","不調","普通","好調","絶好調"], FORM_COL=["#8b6bff","#5aa2ff","#8a93a6","#ffb14a","#ff5d6c"];
@@ -630,11 +633,13 @@ function doCard(hi,idx){
   else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),amtRoll(4,c.n)); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
   else { G.players.forEach((p,i)=>{ if(formOf(p)<0) addForm(i,1); }); addMood(3); msg="しっかり休んでリフレッシュしました。"; }
   addMood(Math.sign(moodBase()-moodOf())*2); // 雰囲気は相性で決まる値へ少しずつ戻る
-  addCond(c.k==="rest"?Math.round(18*CARD_M[c.n]):C.c); G.hand[hi]=drawCard(); G.pos=Math.min(BOARD_N-1,G.pos+c.n);
+  addCond(condCost(c));
+  if (G.cond<50) G.players.forEach((p,i)=>{ if(Math.random()<(G.cond<30?0.35:0.2)) addForm(i,-1); }); // 疲れがたまると調子を崩しやすい
+  G.hand[hi]=drawCard(); G.pos=Math.min(BOARD_N-1,G.pos+c.n);
   const t=G.board[G.pos], i=rnd(0,4);
   if (t==="plus"){ const [k,ja]=pick(STATS); G.players.forEach((p,j)=>addStat(d,j,k,1)); addForm(i,1); msg+=`<br><b style="color:${SQ.plus.c}">成長のマス</b>：手ごたえのある1日でした。全員の${ja}が上がり、<b>${nm(i)}</b> は調子を上げました。`; }
   else if (t==="cond"){ addCond(10); addMood(5); msg+=`<br><b style="color:${SQ.cond.c}">リフレッシュのマス</b>：オフを楽しんで、体調が回復しました。`; }
-  else if (t==="minus"){ if(Math.random()<0.5){ addCond(-8); addMood(-3); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：夜更かしする選手が続出。体調が下がりました。`; } else { addForm(i,-1); addStat(d,i,"mental",-1); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：<b>${nm(i)}</b> が調子を崩しました。`; } }
+  else if (t==="minus"){ if(Math.random()<0.5){ addCond(-12); addMood(-3); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：夜更かしする選手が続出。体調が下がりました。`; } else { addForm(i,-1); addStat(d,i,"mental",-1); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：<b>${nm(i)}</b> が調子を崩しました。`; } }
   else if (t==="match") msg+="<br>いよいよ試合の日です。";
   gsave();
   const go=()=>{ if (t==="event") return gameEvent(d,msg); if (t==="sp") return spSquare(d,msg); hub(d,msg); };
@@ -828,7 +833,7 @@ function endMatch(){
   const mine=rows(G.players,"m"), mvp=mine.slice().sort((a,b)=>(b.kd.k-b.kd.d)-(a.kd.k-a.kd.d))[0];
   // 試合の経験：全員どれか1つ成長、勝てばもう1つ。試合の疲れでコンディションが下がる
   const d=[]; G.players.forEach((p,i)=>{ addStat(d,i,pick(STATS)[0],1); if(win) addStat(d,i,pick(STATS)[0],1); }); addStat(d,G.players.indexOf(mvp.p),"mental",1);
-  G.cond=clamp(G.cond-8,0,100); addMood(win?8:-8);
+  G.cond=clamp(G.cond-14,0,100); addMood(win?8:-8);
   G.players.forEach((p,i)=>{ const x=Math.random(), f=formOf(p); addForm(i,x<0.3?(f>-1?-1:0):x<0.6?(f<1?1:0):0); }); addForm(G.players.indexOf(mvp.p),1); // 試合のあとは調子が動く。活躍した選手は上向く
   const st=STAGES[G.stage]; G.rec[G.mi]=win?"w":"l"; G.hist.push({s:G.stage,m:G.mi,win,sc,y:G.year||1});
   const W=G.rec.filter(x=>x==="w").length, L=G.rec.filter(x=>x==="l").length;
