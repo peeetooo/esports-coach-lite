@@ -93,7 +93,7 @@ const ENTRY_DASH=["テイルウィンド","ブラストパック","ライトス�
 const SPIKE_T=45, PLANT_T=4, DEFUSE_T=7, HALF_T=3.5;
 const FLANK_P=+(new URLSearchParams(location.search).get("flp")||0.6), FLANK_PRE_P=+(new URLSearchParams(location.search).get("flpp")||0.35); // 裏取りを選ぶ割合（設置後・設置前）
 const MOOD_K=+(new URLSearchParams(location.search).get("mdk")||0.025), DRIFT_P=+(new URLSearchParams(location.search).get("drp")||0.45);
-const HASTY_LAG=+(new URLSearchParams(location.search).get("hsl")||2); const HASTY_P=+(new URLSearchParams(location.search).get("hsp")||0.08), CHASE_P=+(new URLSearchParams(location.search).get("chp")||0.3); // 先走り・深追いの割合
+const HASTY_LAG=+(new URLSearchParams(location.search).get("hsl")||2); const HASTY_P=+(new URLSearchParams(location.search).get("hsp")||0.08), SLOW_P=+(new URLSearchParams(location.search).get("slp")||0.15), SLOW_TL=[6,14], CHASE_P=+(new URLSearchParams(location.search).get("chp")||0.3); // 先走り・深追いの割合
 const READ_P=+(new URLSearchParams(location.search).get("rdp")||0.6), PICK_P=+(new URLSearchParams(location.search).get("pkp")||0.35), EARLY_P=+(new URLSearchParams(location.search).get("erp")||0.1), GROUP_P=+(new URLSearchParams(location.search).get("grp")||0.6); // 攻めの読み：スタックを見て変える・倒した所へ切り替える・先に入ってしまう・人数不利で固まる
 const FAKE_P=+(new URLSearchParams(location.search).get("fkp")||0.5), FAKE_HOLD=2.75; // フェイク解除をする割合と、離れて待つ秒数
 const SAVE_ON=false; const DEF_HOLD=+(new URLSearchParams(location.search).get("dh")||1.2); // 武器温存のセーブ（設置後に引いて生き残る）。本人の指示でいったん止めている（12-12）。守りは最後までリテイク・解除を狙う
@@ -1014,16 +1014,19 @@ function runRound(r){
         if (B.hasty){ const d=rt.find(x=>x.id===B.hasty); if(!d) B.hasty=null;
           else if (B.hastyGo!=null||dist(pos[d.id],stg(d))<40&&t-B.stageT>=2.5){ if(B.hastyGo==null){ B.hastyGo=t; res.hasty={t,id:d.id}; say(d,t,"先に入る"); stanceSet(d,t,999,"agg"); }
             const k=known("def",t,6).sort((x,y)=>dist(x,pos[d.id])-dist(y,pos[d.id]))[0]||PL; order(d,t,k.x,k.y); B.dmode[d.id]="clear"; } }
+        // ミス＝リテイクの遅れ：ときどき残り時間を読み違えて集合場所で待ちすぎ、爆破の6〜14秒前まで入らない（解除が間に合わず爆発するラウンドが出る。12-15 本人指摘「時間切れの爆発が無い」）
+        if (HUM.err&&B.slowAt===undefined){ const pm=(r.mt&&r.mt.mood&&r.mt.mood.def<0)?0.1:0, hk=MAP.id+"|"+(r.seed||1)+"|"+r.plan.atk+"|"+r.plan.def; B.slowAt=h01(hk+"|slow")<SLOW_P+pm?SLOW_TL[0]+(SLOW_TL[1]-SLOW_TL[0])*h01(hk+"|slowAt"):null; if(B.slowAt!=null) res.slowRtk={t,at:B.slowAt}; }
         const gone=d=>d.id===B.hasty&&B.hastyGo!=null;
         const at=rt.filter(d=>gone(d)||dist(pos[d.id],stg(d))<40), gathered=at.length===rt.length, maxT=Math.max(...rt.map(tt));
         // 爆破までの残り時間から逆算：サイトまでの移動＋敵を倒す時間（敵1人につき約2秒）＋解除（半分済みなら残り）＋余裕3秒
         const fight=1.5+2*nA+DEFUSE_T-(B.half?HALF_T:0)+3, need=maxT+fight;
         // 1人ずつ入らない（動画 R5：全員が位置につくまで15〜20秒待ち、2方向から同時に入る）。先に着いた人は、自分たちが間に合うぎりぎりまで遠い味方を待つ
         const flOut=B.flank&&rt.some(d=>d.id===B.flank&&dist(pos[d.id],stg(d))>=40); // 裏へ回っている人がまだ着いていなければ、少し長く待つ
-        if (HUM.retake){ if (gathered||tl<=(at.length?Math.max(...at.map(tt))+fight:need)||t-B.stageT>=(flOut?21:18)&&at.length>=Math.min(2,rt.length)||B.hastyGo!=null&&t-B.hastyGo>=HASTY_LAG) B.commit=true; /* 1人が先に入ったら、残りも少し遅れてついていく（そろわないリテイク） */ if(B.commit){ res.rtkG=[at.length,rt.length]; if(res.flank&&res.flank.post) res.flank.at=flOut?0:1; } }
+        if (B.slowAt!=null){ if (tl<=B.slowAt||B.hastyGo!=null&&t-B.hastyGo>=HASTY_LAG) B.commit=true; }
+        else if (HUM.retake){ if (gathered||tl<=(at.length?Math.max(...at.map(tt))+fight:need)||t-B.stageT>=(flOut?21:18)&&at.length>=Math.min(2,rt.length)||B.hastyGo!=null&&t-B.hastyGo>=HASTY_LAG) B.commit=true; /* 1人が先に入ったら、残りも少し遅れてついていく（そろわないリテイク） */ if(B.commit){ res.rtkG=[at.length,rt.length]; if(res.flank&&res.flank.post) res.flank.at=flOut?0:1; } }
         else if (gathered&&rt.length>=Math.min(nA,3)||tl<=need||gathered&&rt.length===Dd.length||t-B.stageT>9&&at.length>=Math.min(2,rt.length)) B.commit=true;
       }
-      if (B.commit){ B.commitT=t; say(rt[0],t,"リテイク"); for(const d of rt) stanceSet(d,t,999,"agg");
+      if (B.commit){ B.commitT=t; say(rt[0],t,B.slowAt!=null?"急げ、時間がない":"リテイク"); for(const d of rt) stanceSet(d,t,999,"agg");
         // 突入のスキル：見張っている敵へスモーク、ボムへフラッシュと索敵
         B.rtu={}; }
     }
@@ -1057,7 +1060,7 @@ function runRound(r){
       if (tg.dflt&&dist(pos[d.id],tg)<14) B.dmode[d.id]="cover"; // 確認する角が残っていない：ボムの横で待つ間も小さく動く（10秒以上固まっていた）
       order(d,t,tg.x,tg.y); });
     const d=B.defuser, molly=r.utils.some(u=>u.type==="molly"&&utilActive(u,t)&&dist(u,PL)<(u.r||17)+6);
-    const must=tl<=tt(d)+DEFUSE_T-(B.half?HALF_T:0)+3+(A.length?1.5:0); // 爆破に間に合う最後の時刻より前に解除を始める
+    const must=tl<=tt(d)+DEFUSE_T-(B.half?HALF_T:0)+3+(A.length?1.5:0)||B.slowAt!=null; // 爆破に間に合う最後の時刻より前に解除を始める
     if (dist(pos[d.id],PL)>14&&!mov[d.id]){ if(B.coverT==null) B.coverT=t; } else B.coverT=null;
     const tap=!molly&&(A.length===0||must||(t-B.lastAtkSeen>2.5&&t-B.commitT>3)||(B.coverT!=null&&t-B.coverT>3)); // 待ちすぎたら解除を始めて敵を誘い出す
     B.dmode[d.id]="defuse";
