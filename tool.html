@@ -5468,7 +5468,8 @@ const GK=Object.assign({aimE:0.0257,formVar:0.12,condLo:0.75,grow:0.35,abP:0.25,
 let G=null;   // セーブされる進行状況
 let GM=null;  // 進行中の試合（セーブしない）
 let TIRED=false; // 体調40未満で練習すると伸びが半分
-const growAmt=v=>{ const x=v*GK.grow*(TIRED?0.5:1), f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
+let PRAC=1; // 練習の伸びの倍率（デバイス、ブートキャンプ、赤字。money.js の pracK）
+const growAmt=v=>{ const x=v*GK.grow*(TIRED?0.5:1)*PRAC, f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -5506,7 +5507,7 @@ function newGame(teamName){
   const bonus={blitz:{aim:8},echo:{sense:8},haze:{skill:8},volt:{aim:4,skill:4},lock:{mental:8}};
   const chs=pickChars(()=>Math.random());
   const cands=AGK.map(ag=>PTYPES.slice().sort(()=>Math.random()-0.5).slice(0,3).map(ty=>{ const p={ag,name:names[ni++],face:faceFor(ag),ch:chs[ag],c:2,per:pick(Object.keys(PERS))}; for(const [k] of STATS) p[k]=33+rnd(-3,3)+(bonus[ag][k]||0)+(ty.m[k]||0); return p; }));
-  G={v:1,team:teamName||"マイチーム",players:[],draft:cands,cond:80,stage:0,mi:0,rec:[],pl:2,retry:0,year:1,bench:[],phase:"draft",hist:[]};
+  G={v:1,team:teamName||"マイチーム",players:[],draft:cands,cond:80,stage:0,mi:0,rec:[],pl:2,retry:0,year:1,bench:[],phase:"draft",hist:[],money:MONEY0,fame:FAME0};
   gsave();
 }
 // ===== ストーリー =====
@@ -5616,9 +5617,10 @@ function tutorial(key,steps,done){
 }
 const TUT_HUB=[{t:"ここは育成の画面です",d:"試合と試合の間に、カードで選手を鍛えます。順番に見ていきましょう。"},
   {sel:".gtop",t:"チームと総合力",d:"右のアルファベットがチームの総合力です。F から SS まであり、A+ のように ＋ と − が付きます。丸は今の大会の勝ち負けです。"},
+  {sel:".gmoneyb",t:"チームのお金",d:"試合は2か月に1回です。毎月末に、その月の収支（給料・スポンサー料・賞金）が出ます。赤字になると練習の伸びが半分になります。タップすると投資（デバイス、ゲーミングハウス、ブートキャンプ）ができます。"},
   {sel:".gbars",t:"体調と雰囲気",d:"体調は練習で減り、休養で戻ります。70を下回ると試合で動きが鈍ります。雰囲気は勝敗や出来事で変わり、良いと試合で粘り強くなります。"},
-  {sel:".gbd",t:"試合までの道のり",d:"右端の「試」に着くと試合です。↑は成長、♪はリフレッシュ、！はトラブル、？は出来事、★は特訓（特殊能力を覚える）のマスです。"},
-  {sel:".ghand",t:"カードを1枚選ぶ",d:"選んだ練習をして、大きい数字の分だけ進みます。数字が大きいほど効果（↑の数）も大きく、小さいほど試合までの回数が増えます。下の色は止まるマスです。"},
+  {sel:".gbd",t:"試合までの道のり",d:"右端の「試」に着くと試合です。↑は成長、♪はリフレッシュ、！はトラブル、？は出来事、★は特訓（特殊能力を覚える）のマスです。探はスカウト、¥は資金調達（赤字の時に増える）です。"},
+  {sel:".ghand",t:"カードを1枚選ぶ",d:"選んだ練習をして、大きい数字の分だけ進みます。数字が大きいほど効果（↑の数）も大きく、小さいほど試合までの回数が増えます。下の色は止まるマスです。配信や広告撮影などの案件カードは、練習の代わりにお金と人気を稼ぎます。"},
   {sel:".gtiles",t:"選手",d:"5人の能力の段階です。★はIGL。選手をタップすると、詳しい能力、性格、特殊能力が見られ、IGLも変えられます。"}];
 const TUT_MATCH=[{t:"ここは試合の画面です",d:"試合は自動で進みます。コーチは見守り、要所で指示を出します。"},
   {sel:"#ghud",t:"スコア",d:"13ラウンド先取です。12ラウンドで攻めと守りが入れ替わります。"},
@@ -5817,6 +5819,10 @@ body.gmatch #gbot{display:flex}
 .gtile .nm{font-size:11px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:clip;max-width:100%;flex:none;line-height:1.3}.gtile .nm i{font-style:normal}.gtile .fm{font-size:9px;font-weight:800;flex:none;line-height:1.3}
 .gtile .g4{display:grid;grid-template-columns:1fr;gap:1px;width:100%;margin-top:2px;padding:3px 0 0;border-top:1px solid #262c38}.gtile .g4>span{position:relative;display:flex;justify-content:space-between;align-items:center;white-space:nowrap;padding:0 5px 0 3px}.gtile .g4 i{font-style:normal;font-size:9px;color:#9aa3b5;letter-spacing:-.06em}.gtile .g4 .gr{font-size:13.5px;line-height:1.15}.gtile .g4 em{position:absolute;right:-1px;top:-2px;font-style:normal;font-size:7px;color:#4ade80}.gtile .g4 .dn em{color:#ff7a7f}
 .gtile .g4 .up{animation:gflash 1.2s ease-out}.gtile .abn{position:absolute;top:3px;right:4px;font-size:9px;font-weight:800;display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+.gbars{grid-template-columns:1fr 1fr auto}.gmoneyb{background:#2a2410;border:1px solid #6b5520;color:#ffd36b;border-radius:8px;font-size:11px;font-weight:800;padding:2px 8px;min-height:0;line-height:1.2}.gmoneyb.red{background:#3a1416;border-color:#a33;color:#ff6b6b}.gmoneyb i{display:block;font-style:normal;font-size:9px;color:#ffb14a}
+.gmoney td{font-size:13px}.gmoney .gsum td{border-top:1px solid #333a48;font-weight:800}.ginv{display:flex;flex-direction:column;gap:4px}.ginv small{color:var(--muted);font-size:12px}.ginv button{margin-top:4px}.gbtn[disabled]{opacity:.4}
+.gdates{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:3px}.gdates span{text-align:center;font-size:9px;color:var(--muted);line-height:1.1;white-space:nowrap}.gdates span.m{color:#ffd36b;font-weight:800}
+.gslui{background:#0b0f16;border:1px solid #2a3140;border-radius:10px;padding:8px;margin:8px 0;pointer-events:none}.gslui .gbtn{margin:4px 0}.gslui .ginv{margin:4px 0}.gslui .gboard{margin-top:2px}
 .gfoot{display:flex;justify-content:center;gap:18px}.gfoot button{background:none;border:none;color:var(--muted);font-size:12px;padding:2px 8px;min-height:0;height:auto;line-height:1.3}.fit .gfoot{margin-bottom:-4px}
 .gdet{display:grid;gap:6px}.gdet>div{display:grid;grid-template-columns:70px 34px 1fr;align-items:center;gap:8px;font-size:13px}.gdet .gr{font-size:16px}
 .gvs .pw .gr{font-size:30px}.gcand u .gr{font-size:24px}.gcand .gst .gr{font-size:14px}
@@ -5887,7 +5893,7 @@ function gameDom(){
   setInterval(hudTick,120);
 }
 // 育成画面の背景動画（暗くぼかした練習風景。ミュート・自動再生・インライン）。今いるマスの種類に合う動画を流し、終わったら同じ種類の次の動画へ
-const BG_BY={start:["practice","coach"],none:["practice","screen"],plus:["practice","screen"],cond:["lounge"],minus:["trouble"],event:["event"],sp:["coach"],match:["match"]};
+const BG_BY={start:["practice","coach"],none:["practice","screen"],plus:["practice","screen"],cond:["lounge"],minus:["trouble"],event:["event"],sp:["coach"],match:["match"],fund:["event"],scout:["coach"]};
 const BG_BAD=new Set(); let bgKey="", bgI=0;
 function hubBg(on,key){ const v=$("gbgv"); if(!v) return;
   if(!on){ document.body.classList.remove("ghubbg"); v.pause(); return; }
@@ -5963,10 +5969,11 @@ function titleScreen(){
 const condCls=c=>c<40?"lo":c<70?"mid":"hi";
 // ---- 育成ボード：手札のカードを1枚選ぶと、その練習をして数字の分だけマスを進む。止まったマスで何かが起きる。右端まで行くと試合 ----
 const BOARD_N=11;
-const SQ={none:{n:"何もなし",c:"#3a4254",i:""},plus:{n:"成長",c:"#2a7de1",i:"↑"},cond:{n:"リフレッシュ",c:"#27a35a",i:"♪"},minus:{n:"トラブル",c:"#d43b46",i:"！"},event:{n:"出来事",c:"#d9a520",i:"？"},sp:{n:"特訓",c:"#8a4be0",i:"★"},match:{n:"試合",c:"#f2f2f2",i:"試"}};
+const SQ={none:{n:"何もなし",c:"#3a4254",i:""},plus:{n:"成長",c:"#2a7de1",i:"↑"},cond:{n:"リフレッシュ",c:"#27a35a",i:"♪"},minus:{n:"トラブル",c:"#d43b46",i:"！"},event:{n:"出来事",c:"#d9a520",i:"？"},sp:{n:"特訓",c:"#8a4be0",i:"★"},match:{n:"試合",c:"#f2f2f2",i:"試"},fund:{n:"資金調達",c:"#c9852b",i:"¥"},scout:{n:"スカウト",c:"#1fb5a5",i:"探"}};
 const SQ_W=[["none",3],["plus",5],["cond",2],["minus",4],["event",4],["sp",2]];
 const CARDS={shoot:{n:"射撃練習",d:"全員のエイム+1",s:"aim",v:1,c:-5},tactic:{n:"戦術研究",d:"全員の立ち回り+2",s:"sense",v:2,c:-4},skill:{n:"スキル合わせ",d:"全員のスキル+2",s:"skill",v:2,c:-5},mental:{n:"メンタルトレ",d:"全員のメンタル+2、体調+2",s:"mental",v:2,c:2},
-  scrim:{n:"練習試合",d:"全員の全能力+1、かなり疲れる",c:-16},solo:{n:"個人特訓",d:"1人を選んで得意を+4、調子も上がる",c:-4},rest:{n:"休養",d:"体調+21、不調の選手が戻る",c:18}};
+  scrim:{n:"練習試合",d:"全員の全能力+1、かなり疲れる",c:-16},solo:{n:"個人特訓",d:"1人を選んで得意を+4、調子も上がる",c:-4},rest:{n:"休養",d:"体調+21、不調の選手が戻る",c:18},
+  stream:{n:"配信",job:1,c:-3},ad:{n:"広告撮影",job:1,c:-4},show:{n:"イベント出演",job:1,c:-6}}; // job＝案件カード（練習の代わりにお金と人気。money.js）
 // 数字が大きいカードほど練習が濃い（進むマスが多い分、1回の効果が大きい）。端数は確率で切り上げ
 const CARD_M=[0,1,1.3,1.6,2];
 // 実際に進めるマス数（試合マスで止まるので、数字が残りマスより大きくても効果は進んだ分だけ）
@@ -5974,10 +5981,10 @@ const stepsOf=c=>Math.max(1,Math.min(c.n,BOARD_N-1-G.pos));
 const amtTxt=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return x-f>0.01?`${f}〜${f+1}`:`${f}`; };
 const amtRoll=(v,n)=>{ const x=v*CARD_M[n], f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
 // 体調の増減：練習は数字が大きいほど濃いので、そのぶん疲れる
-const condCost=c=>{ const C=CARDS[c.k]; return c.k==="rest"?Math.round(21*CARD_M[c.n]):C.c<0?Math.round(C.c*CARD_M[c.n]):C.c; };
+const condCost=c=>{ const C=CARDS[c.k]; if(C.job) return C.c; return c.k==="rest"?Math.round(21*CARD_M[c.n]*(G.house?1.2:1)):C.c<0?Math.round(C.c*CARD_M[c.n]*(G.camp?MK.campCond:1)):C.c; }; // ハウスがあると休養の回復が増え、ブートキャンプ中は疲れやすい
 const downTxt=v=>v>=0?"":`<br>体調 ${v>-6?"↓":v>-12?"↓↓":"↓↓↓"}`;
-const cardDesc=c=>{ const n=c.n, k=c.k, dn=downTxt(condCost(c)); return k==="shoot"?`全員のエイム ${upTxt(1,n)}${dn}`:k==="tactic"?`全員の立ち回り ${upTxt(2,n)}${dn}`:k==="skill"?`全員のスキル ${upTxt(2,n)}${dn}`:k==="mental"?`全員のメンタル ${upTxt(2,n)}`:k==="scrim"?`全能力 ${upTxt(1,n)}${dn}`:k==="solo"?`1人の得意 ${upTxt(4,n)}${dn}`:`体調 +${Math.round(21*CARD_M[n])}`; };
-const CARD_W=[["shoot",3],["tactic",3],["skill",3],["mental",2],["scrim",2],["solo",2],["rest",4]];
+const cardDesc=c=>{ const n=c.n, k=c.k, dn=downTxt(condCost(c)); return CARDS[k].job?jobDesc(c):k==="shoot"?`全員のエイム ${upTxt(1,n)}${dn}`:k==="tactic"?`全員の立ち回り ${upTxt(2,n)}${dn}`:k==="skill"?`全員のスキル ${upTxt(2,n)}${dn}`:k==="mental"?`全員のメンタル ${upTxt(2,n)}`:k==="scrim"?`全能力 ${upTxt(1,n)}${dn}`:k==="solo"?`1人の得意 ${upTxt(4,n)}${dn}`:`体調 +${condCost(c)}`; };
+const CARD_W=[["shoot",3],["tactic",3],["skill",3],["mental",2],["scrim",2],["solo",2],["rest",4]], JOB_W=[["stream",1],["ad",1],["show",1]]; // 案件カードは赤字の時に出やすい
 const TYPE_STAT={"エイム型":"aim","頭脳派":"sense","スキル職人":"skill","鉄のメンタル":"mental"};
 const FORM_JA=["絶不調","不調","普通","好調","絶好調"], FORM_COL=["#8b6bff","#5aa2ff","#8a93a6","#ffb14a","#ff5d6c"];
 // 特殊能力：特訓マスで覚える。1人3つまで。効き目は gameTrait で試合に反映する
@@ -5999,9 +6006,9 @@ const AB_COL=["","#7cc8ff","#f5c14b"], AB_MARK=["","◆","✦"];
 const abCount=p=>(p.ab||[]).length+(p.sp||[]).length;
 let AUTO=false; // 検査用：選択肢を自動で選び、画面を描かない
 const wpick=w=>{ let x=Math.random()*w.reduce((a,e)=>a+e[1],0); for(const e of w){ x-=e[1]; if(x<=0) return e[0]; } return w[0][0]; };
-const drawCard=()=>({k:wpick(CARD_W),n:rnd(1,4)});
-function newBoard(atEnd){ G.board=Array.from({length:BOARD_N},(_,i)=>i===BOARD_N-1?"match":wpick(SQ_W)); if(!G.board.includes("sp")&&Math.random()<0.5) G.board[rnd(2,BOARD_N-2)]="sp";
-  G.pos=atEnd?BOARD_N-1:-1; G.hand=(G.hand&&G.hand.length===4)?G.hand:[0,1,2,3].map(drawCard); }
+const drawCard=()=>({k:wpick(CARD_W.concat(JOB_W.map(([k,w])=>[k,w*(G&&G.money<0?3:1)]))),n:rnd(1,4)});
+function newBoard(atEnd){ G.board=Array.from({length:BOARD_N},(_,i)=>i===BOARD_N-1?"match":wpick(SQ_W)); if(!G.board.includes("sp")&&Math.random()<0.5) G.board[rnd(2,BOARD_N-2)]="sp"; if(G.money!=null) moneyBoard();
+  G.pos=atEnd?BOARD_N-1:-1; G.midPaid=!!atEnd; G.hand=(G.hand&&G.hand.length===4)?G.hand:[0,1,2,3].map(drawCard); }
 const formOf=p=>clamp(p.form||0,-2,2);
 const addForm=(i,v)=>{ const p=G.players[i]; p.form=clamp(formOf(p)+v,-2,2); };
 const addCond=v=>{ G.cond=clamp(G.cond+v,0,100); };
@@ -6062,7 +6069,7 @@ function playerDetail(i,back){
     <p class="muted">バーは次の段階までの進み具合です。エイムは撃ち合い、立ち回りは判断の速さ、スキルは相手の妨害、メンタルは不利な場面に効きます。</p>
     ${p.per?`<p><b>${PERS[p.per].n}</b>　${PERS[p.per].d}</p>`:""}
     ${(p.sp||[]).map(k=>`<p><b style="color:${AB_COL[2]}">✦ ${abNm(k,2)}</b>　${abDs(k,2)}</p>`).join("")}${(p.ab||[]).map(k=>`<p><b style="color:${AB_COL[1]}">◆ ${abNm(k,1)}</b>　${abDs(k,1)}</p>`).join("")}<p class="muted">${abCount(p)?"":"能力はまだありません。"}◆普通能力は、能力が C・B・A・S に届いた時に覚えることがあります。✦特殊能力は普通能力の上位版で、特訓のマスの挑戦か、能力が SS に届いた時にまれに目覚めます（1人4つまで、特殊能力は2つまで）。</p>
-    <p class="muted">契約：残り ${p.c??2} 年${(p.c??2)<=1?"（今年で切れます。年の終わりに更新するか決めます）":""}</p>
+    <p class="muted">給料：月${yen(salOf(p))}　契約：残り ${p.c??2} 年${(p.c??2)<=1?"（今年で切れます。年の終わりに更新するか決めます）":""}</p>
     ${i===iglIdx()?`<p class="muted">この選手がIGLです。試合中に作戦を決めて声をかけます。</p>`:`<button class="gbtn sm" id="mIgl">IGLにする<small>立ち回りが高いほど、読みと切り返しが増えます</small></button>`}
     <button class="gbtn sm pri" id="mNo">閉じる</button>`);
   $("mNo").onclick=closeModal; if($("mIgl")) $("mIgl").onclick=()=>{ G.igl=i; gsave(); closeModal(); back(); };
@@ -6082,7 +6089,7 @@ function genPlayer(ag,base,usedN,usedF){ const bonus={blitz:{aim:8},echo:{sense:
   const nmFree=NAME_POOL.filter(n=>!usedN.has(n)), name=nmFree.length?pick(nmFree):pick(NAME_POOL)+rnd(2,9); usedN.add(name);
   let fi=null; for(let t=0;t<30;t++){ const x=CHAR_OF[ag]*8+rnd(0,7); if(!usedF.has(x)||t>20){ fi=x; break; } } usedF.add(fi);
   const p={ag,name,face:{s:2,i:fi},ch:MY_CH[ag],c:2,per:pick(Object.keys(PERS)),form:0,ab:[]}; for(const [k] of STATS) p[k]=clamp(Math.round(base+rnd(-3,3)+(bonus[ag][k]||0)+(ty.m[k]||0)-3),5,95); return p; }
-function seasonEnd(){ // 敗退した時に1回だけ：契約を1年進める
+function seasonEnd(){ // 敗退した時に1回だけ：契約を1年進める。赤字なら選手が1人離れる
   for(const p of roster()) p.c=(p.c??2)-1; G.off={step:"renew",keep:[]}; G.phase="off"; gsave(); }
 // 今いるメンバーの能力（年の終わりの契約更新とトライアウトで、候補と見比べるため）
 const sameRoleTxt=p=>{ const m=roster().filter(q=>ROLE_JA[q.ag]===ROLE_JA[p.ag]); return `<small class="gsame">今の${ROLE_JA[p.ag]}：${m.length?m.map(q=>`${esc(q.name)} ${grHtml(rating(q))}`).join("、"):"いない"}</small>`; };
@@ -6092,29 +6099,33 @@ function teamView(back){ const O=G.off||{}, row=(p,tag)=>`<div class="gcand cmp 
     ${G.players.filter(Boolean).map(p=>row(p,cTag(p))).join("")}${(G.bench||[]).map(p=>row(p,"・ベンチ"+cTag(p))).join("")}
     <button class="gbtn sm pri" id="mNo">閉じる</button>`);
   $("mNo").onclick=closeModal; }
-function offseason(){ G.bench=G.bench||[];
-  const O=G.off||(G.off={step:"renew",keep:[]}), exp=roster().filter(p=>p.c<=0), yr=G.year||1;
+function offseason(){ G.bench=G.bench||[]; moneyInit();
+  const O=G.off||(G.off={step:"renew",keep:[]}), yr=G.year||1;
+  if (O.gone==null){ O.gone=G.money!=null?(yearEndMoney()||""):""; gsave(); } // 年末に赤字なら、給料の高い選手が1人離れる
+  const exp=roster().filter(p=>p.c<=0), goneTxt=O.gone?`<div class="gcard glog" style="border-color:#ff6b6b">${O.gone}</div>`:"";
   if (O.step==="renew"){
     if (!exp.length){ O.step="scout"; gsave(); return offseason(); }
     const draw=()=>{ screen(`<div class="gtop"><b>契約の更新</b><span>${yr}年目の終わり</span></div>
-      <div class="gcard"><p>2年契約が切れた選手が ${exp.length} 人います。更新できるのは<b>2人まで</b>です。残す選手を選んでください。選ばなかった選手はチームを離れます。</p></div>
-      ${exp.map((p,n)=>`<button class="gbtn gcand cmp ${O.keep.includes(p.name)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}${G.bench.includes(p)?"・ベンチ":""}</em>${(p.sp||[]).length?`<em style="color:${AB_COL[2]}">✦${p.sp.length}</em>`:""}${(p.ab||[]).length?`<em style="color:${AB_COL[1]}">◆${p.ab.length}</em>`:""}</span><u>${O.keep.includes(p.name)?"残す":grHtml(rating(p))}</u></span>${stLine(p)}</button>`).join("")}
+      ${goneTxt}<div class="gcard"><p>2年契約が切れた選手が ${exp.length} 人います。更新できるのは<b>2人まで</b>です。残す選手を選んでください。選ばなかった選手はチームを離れます。更新すると給料は今の実力に合わせた額になります。</p><p class="glog">所持金 ${yenHtml(G.money??0)}</p></div>
+      ${exp.map((p,n)=>`<button class="gbtn gcand cmp ${O.keep.includes(p.name)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}${G.bench.includes(p)?"・ベンチ":""}</em>${(p.sp||[]).length?`<em style="color:${AB_COL[2]}">✦${p.sp.length}</em>`:""}${(p.ab||[]).length?`<em style="color:${AB_COL[1]}">◆${p.ab.length}</em>`:""}</span><u>${O.keep.includes(p.name)?"残す":grHtml(rating(p))}</u></span>${stLine(p)}${G.money!=null?`<small class="gsame">給料 月${yen(salOf(p))} → 更新後 月${yen(wantOf(p))}</small>`:""}</button>`).join("")}
       <div style="flex:1"></div><button class="gbtn sm" id="gTeam">今のメンバーの能力を見る</button><button class="gbtn pri" id="gNext">これで決める（${O.keep.length} / 2人 更新）</button>`,true); $("gTeam").onclick=()=>teamView();
       document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const nm0=exp[+b.dataset.i].name, k=O.keep.indexOf(nm0); if(k>=0) O.keep.splice(k,1); else if(O.keep.length<2) O.keep.push(nm0); gsave(); draw(); });
-      $("gNext").onclick=()=>{ const left=[]; for(const p of exp){ if(O.keep.includes(p.name)) p.c=2; else left.push(p.name); }
+      $("gNext").onclick=()=>{ const left=[]; for(const p of exp){ if(O.keep.includes(p.name)){ p.c=2; p.sal=wantOf(p); } else left.push(p.name); }
         G.players=G.players.map(p=>p&&p.c<=0?null:p); G.bench=G.bench.filter(p=>p.c>0); O.left=left; O.step="scout"; gsave(); offseason(); }; };
     return draw(); }
   if (O.step==="scout"){
     if (!O.cands){ const usedN=new Set(roster().map(p=>p.name)), usedF=new Set(roster().map(p=>p.face.i)), holes=AGK.filter((a,i)=>!G.players[i]), base=avgOf(roster().length?roster():[{aim:40,sense:40,skill:40,mental:40}]);
-      const ags=holes.slice(0,4); while(ags.length<4) ags.push(pick(AGK)); O.cands=ags.map((ag,n)=>{ const star=n===3||Math.random()<0.15; const p=genPlayer(ag,base+(star?6:rnd(-5,1)),usedN,usedF); p.star=star; return p; }); O.pick=[]; gsave(); }
+      const ags=holes.slice(0,4); while(ags.length<4) ags.push(pick(AGK)); O.cands=ags.map((ag,n)=>{ const star=n===3||Math.random()<0.15; const p=genPlayer(ag,base+(star?6:rnd(-5,1)),usedN,usedF); p.star=star; return p; }); O.cands=scoutJoiners(usedN).concat(O.cands); O.pick=[]; gsave(); } // スカウトで来てくれると決まった選手は先頭に
     const room=8-roster().length, max=Math.min(2,room);
     const draw=()=>{ screen(`<div class="gtop"><b>トライアウト</b><span>${yr+1}年目に向けて</span></div>
-      <div class="gcard"><p>${O.left&&O.left.length?`${O.left.map(esc).join("、")} が離れました。`:""}<b>${max}人まで</b>獲得できます（2年契約）。同じロールがいればベンチへ（8人まで）。</p></div>
-      ${O.cands.map((p,n)=>`<button class="gbtn gcand cmp ${O.pick.includes(n)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}・${PERS[p.per].n}</em>${p.star?`<em>逸材</em>`:""}</span><u>${O.pick.includes(n)?"獲得":grHtml(rating(p))}</u></span>${stLine(p)}${sameRoleTxt(p)}</button>`).join("")}
+      ${!O.left?goneTxt:""}<div class="gcard"><p>${O.left&&O.left.length?`${O.left.map(esc).join("、")} が離れました。`:""}<b>${max}人まで</b>獲得できます（2年契約）。同じロールがいればベンチへ（8人まで）。獲得する時に給料を提示します。</p><p class="glog">所持金 ${yenHtml(G.money)}・今の給料の合計 月${yen(salTotal())}</p></div>
+      ${O.cands.map((p,n)=>`<button class="gbtn gcand cmp ${O.pick.includes(n)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}・${PERS[p.per].n}</em>${p.scouted?`<em style="color:#1fb5a5">★スカウト</em>`:""}${p.legend?`<em style="color:#ffd36b">レジェンド</em>`:""}${p.star?`<em>逸材</em>`:""}</span><u>${O.pick.includes(n)?"獲得":grHtml(rating(p))}</u></span>${stLine(p)}${sameRoleTxt(p)}<small class="gsame">${p.no?`<b style="color:#ff8a8a">断られた</b>`:p.ok?`給料 月${yen(p.sal)}（${p.scouted?"スカウトで提示した額":"合意済み"}）`:`希望の給料 月${yen(wantOf(p))}くらい`}</small></button>`).join("")}
       <div style="flex:1"></div><div style="display:flex;gap:8px"><button class="gbtn sm" id="gTeam" style="flex:0 0 38%">今のメンバー<small>能力を見る</small></button><button class="gbtn pri" id="gNext" style="flex:1">${O.pick.length?`${O.pick.length}人を獲得して次の年へ`:"誰も獲得せず次の年へ"}</button></div>`,true);
-      $("gTeam").onclick=()=>teamView(); document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const n=+b.dataset.i, k=O.pick.indexOf(n); if(k>=0) O.pick.splice(k,1); else if(O.pick.length<max) O.pick.push(n); gsave(); draw(); });
+      $("gTeam").onclick=()=>teamView(); document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const n=+b.dataset.i, k=O.pick.indexOf(n); if(k>=0){ O.pick.splice(k,1); gsave(); return draw(); } const p=O.cands[n]; if(O.pick.length>=max||p.no) return;
+        if(p.ok){ O.pick.push(n); gsave(); return draw(); }
+        tryoutOffer(p,res=>{ if(res===null) return; if(res){ p.ok=1; O.pick.push(n); sfx("up"); } else { p.no=1; delete p.sal; sfx("bad"); } gsave(); draw(); }); });
       $("gNext").onclick=()=>{ const notes=[];
-        for(const n of O.pick){ const p=O.cands[n]; delete p.star; let slot=AGK.findIndex((a,i)=>!G.players[i]&&a===p.ag); if(slot<0) slot=AGK.findIndex((a,i)=>!G.players[i]&&ROLE_JA[a]===ROLE_JA[p.ag]);
+        for(const n of O.pick){ const p=O.cands[n]; delete p.star; delete p.ok; delete p.scouted; let slot=AGK.findIndex((a,i)=>!G.players[i]&&a===p.ag); if(slot<0) slot=AGK.findIndex((a,i)=>!G.players[i]&&ROLE_JA[a]===ROLE_JA[p.ag]);
           if(slot>=0){ p.ag=AGK[slot]; G.players[slot]=p; notes.push(`${esc(p.name)} が加入しました。`); } else { G.bench.push(p); notes.push(`${esc(p.name)} が加入しました（ベンチ）。`); } }
         AGK.forEach((ag,i)=>{ if(G.players[i]) return; const c=G.bench.filter(q=>ROLE_JA[q.ag]===ROLE_JA[ag]).sort((a,b)=>rating(b)-rating(a))[0]; // 空いた枠：同じロールのベンチを上げる。いなければ新人が入る
           if(c){ G.bench.splice(G.bench.indexOf(c),1); c.ag=ag; G.players[i]=c; notes.push(`${esc(c.name)} がベンチから試合に出ます。`); }
@@ -6126,25 +6137,28 @@ function offseason(){ G.bench=G.bench||[];
 const bindTiles=back=>document.querySelectorAll(".gtile").forEach(b=>b.onclick=()=>playerDetail(+b.dataset.pi,back));
 const upTxt=(v,n)=>{ const x=v*CARD_M[n]; return x<1.5?"↑":x<3?"↑↑":x<5?"↑↑↑":"↑↑↑↑"; };
 function hub(delta,msg){
-  G.phase="hub"; if(!G.board) newBoard(); gsave(); if(AUTO) return;
+  G.phase="hub"; moneyInit(); if(!G.board) newBoard();
+  if (!G.midPaid&&G.pos>=midIdx()){ G.midPaid=true; gsave(); return monthEnd(()=>hub(delta,msg),true); } // 試合の間の月末
+  gsave(); if(AUTO) return;
   if (G.sq){ const k=G.sq; return storyThen(k,()=>{ G.sq=null; gsave(); hub(delta,msg); }); } // 試合のあとなどに予約したストーリーを先に流す
   const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), end=G.pos>=BOARD_N-1;
   const dots=[0,1,2].map(i=>`<i class="${G.rec[i]==="w"?"w":G.rec[i]==="l"?"l":i===G.mi?"now":""}"></i>`).join("");
   const land=n=>G.board[Math.min(BOARD_N-1,G.pos+n)];
-  screen(`<div class="gtop"><b>${esc(G.team)}</b><span class="gtg">${G.year||1}年目　総合 ${grHtml(avgOf(G.players))}</span><span class="gdots">${dots}</span></div>
+  screen(`<div class="gtop"><b>${esc(G.team)}</b><span class="gtg">${G.year||1}年目 ${mdTxt(dateOfPos())}　総合 ${grHtml(avgOf(G.players))}</span><span class="gdots">${dots}</span></div>
     <div class="gsub">${st.name} ${st.ko?KO_ROUND[G.mi]+"（負けたら敗退）":`第${G.mi+1}戦（3戦中2勝で突破）`}　次の相手：<b>${esc(op.name)}</b></div>
     <div class="grow2 gbars"><div class="gcond ${condCls(G.cond)}">体調<span class="gbar"><i style="width:${G.cond}%"></i></span><span>${G.cond}</span></div>
-      <div class="gcond ${condCls(moodOf()+10)}">雰囲気<span class="gbar"><i style="width:${moodOf()}%"></i></span><span>${MOOD_JA(moodOf())}</span></div></div>
+      <div class="gcond ${condCls(moodOf()+10)}">雰囲気<span class="gbar"><i style="width:${moodOf()}%"></i></span><span>${MOOD_JA(moodOf())}</span></div><button class="gmoneyb ${isRed()?"red":""}" id="gInv">${yen(G.money)}${G.camp?"<i>合宿中</i>":""}</button></div>
     <div class="gcard gbd"><div class="gptr">${G.pos<0?`<b style="grid-column:1/5;justify-self:start">▶ ここからスタート</b>`:`<b style="grid-column:${G.pos+1}">今ここ<br>▼</b>`}</div>
-      <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div></div>
+      <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div>${datesRow()}</div>
     <div class="gcard glog gmsg">${msg||(end?"試合の日です。準備はいいですか？":"カードを1枚選んでください。選んだ練習をして、数字の分だけ進みます。")}</div>
     ${end?`<button class="gbtn pri" id="gGo">試合へ<small>${esc(op.name)} 戦</small></button>`:`<div class="grow2 ghand">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}</b><small>${cardDesc({...c,n:stepsOf(c)})}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>`}
     ${playerRows(G.players,delta)}
     ${(G.bench||[]).length?`<div class="gbench"><span>ベンチ</span>${G.bench.map((p,j)=>`<button data-bj="${j}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")}${roleDot(p.ag)}${esc(p.name)}</button>`).join("")}</div>`:""}
-    <div class="gfoot"><button id="gSnd">音：${G.mute?"OFF":"ON"}</button><button id="gHelp">使い方</button><button id="gTitle">タイトルへ</button></div>`,true); hubBg(true,G.pos<0?"start":G.board[G.pos]);
+    <div class="gfoot"><button id="gInv2">投資</button><button id="gSnd">音：${G.mute?"OFF":"ON"}</button><button id="gHelp">使い方</button><button id="gTitle">タイトルへ</button></div>`,true); hubBg(true,G.pos<0?"start":G.board[G.pos]);
   $("gSnd").onclick=()=>{ G.mute=!G.mute; gsave(); $("gSnd").textContent="音："+(G.mute?"OFF":"ON"); sfx("up"); };
+  $("gInv").onclick=$("gInv2").onclick=()=>investView(()=>hub(delta,msg));
   $("gTitle").onclick=titleScreen; $("gHelp").onclick=()=>tutorial("hub",TUT_HUB); bindTiles(()=>hub(delta,msg)); document.querySelectorAll("[data-bj]").forEach(b=>b.onclick=()=>benchDetail(+b.dataset.bj,()=>hub(delta,msg)));
-  const ups=rankUps(), tut=()=>{ if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB); };
+  const ups=rankUps(), tut=()=>{ if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB,()=>moneyGuide()); else if (!(G.tut&&G.tut.money)) moneyGuide(); };
   const abs=()=>abChain(any=>{ if(any) hub(delta,msg); else tut(); });
   if (ups.length) rankFx(ups,abs); else abs();
   if (end) $("gGo").onclick=preMatch; else document.querySelectorAll("[data-card]").forEach(b=>b.onclick=()=>playCard(+b.dataset.card));
@@ -6169,23 +6183,24 @@ function playCard(hi){
 const soloStat=p=>STATS.map(x=>x[0]).sort((a,b)=>p[b]-p[a])[0];
 function doCard(hi,idx){
   const c0=G.hand[hi], c={...c0,n:stepsOf(c0)}, C=CARDS[c.k], d=[], from=G.pos; let msg="";
-  TIRED=c.k!=="rest"&&G.cond<40;
-  if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n))); for(const q of G.bench||[]) q[C.s]=clamp(q[C.s]+growAmt(amtRoll(C.v,c.n)),1,99); msg=`${C.n}をしました。`; }
+  TIRED=c.k!=="rest"&&!C.job&&G.cond<40; PRAC=pracK();
+  if (C.job) msg=doJob(c);
+  else if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n))); for(const q of G.bench||[]) q[C.s]=clamp(q[C.s]+growAmt(amtRoll(C.v,c.n)),1,99); msg=`${C.n}をしました。`; }
   else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,amtRoll(1,c.n)); }); for(const q of G.bench||[]) for(const [k] of STATS) q[k]=clamp(q[k]+growAmt(1),1,99); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
   else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),amtRoll(4,c.n)); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
   else { G.players.forEach((p,i)=>{ if(formOf(p)<0) addForm(i,1); }); addMood(3); msg="しっかり休んでリフレッシュしました。"; }
-  if (TIRED) msg+="<br>疲れがたまっていて身が入らず、伸びは半分でした。"; TIRED=false;
+  if (TIRED) msg+="<br>疲れがたまっていて身が入らず、伸びは半分でした。"; if (isRed()&&!C.job&&c.k!=="rest") msg+="<br>赤字で練習環境が苦しく、伸びは半分でした。"; TIRED=false; PRAC=1;
   addMood(Math.sign(moodBase()-moodOf())*2); // 雰囲気は相性で決まる値へ少しずつ戻る
   addCond(condCost(c));
   if (G.cond<50) G.players.forEach((p,i)=>{ if(Math.random()<(G.cond<30?0.35:0.2)) addForm(i,-1); }); // 疲れがたまると調子を崩しやすい
   G.hand[hi]=drawCard(); G.pos=Math.min(BOARD_N-1,G.pos+c.n);
   const t=G.board[G.pos], i=rnd(0,4);
   if (t==="plus"){ const [k,ja]=pick(STATS); G.players.forEach((p,j)=>addStat(d,j,k,1)); addForm(i,1); msg+=`<br><b style="color:${SQ.plus.c}">成長のマス</b>：手ごたえのある1日でした。全員の${ja}が上がり、<b>${nm(i)}</b> は調子を上げました。`; }
-  else if (t==="cond"){ addCond(12); addMood(5); msg+=`<br><b style="color:${SQ.cond.c}">リフレッシュのマス</b>：オフを楽しんで、体調が回復しました。`; }
+  else if (t==="cond"){ addCond(G.house?16:12); addMood(5); msg+=`<br><b style="color:${SQ.cond.c}">リフレッシュのマス</b>：オフを楽しんで、体調が回復しました。`; }
   else if (t==="minus"){ if(Math.random()<0.5){ addCond(-12); addMood(-3); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：夜更かしする選手が続出。体調が下がりました。`; } else { addForm(i,-1); addStat(d,i,"mental",-1); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：<b>${nm(i)}</b> が調子を崩しました。`; } }
   else if (t==="match") msg+="<br>いよいよ試合の日です。";
   gsave();
-  const go0=()=>{ if (t==="event") return gameEvent(d,msg); if (t==="sp") return spSquare(d,msg); hub(d,msg); };
+  const go0=()=>{ if (t==="event") return gameEvent(d,msg); if (t==="fund") return fundSquare(d,msg); if (t==="scout") return scoutSquare(d,msg); if (t==="sp") return spSquare(d,msg); hub(d,msg); };
   if (AUTO) return go0();
   const go=()=>sqHelp(t,go0);
   cardFx(c0,from,G.pos,t,go,c.n);
@@ -6196,6 +6211,8 @@ const SQ_HELP={plus:"チームの能力が少し伸びるマスです。全員�
   minus:"困ったことが起きるマスです。体調が下がったり、誰かが調子を崩したりします。",
   event:"何が起きるか分からないマスです。良いことも悪いこともあり、コーチとしてどう対応するか選ぶ場面もあります。",
   sp:"コーチがつきっきりで教えるマスです。候補から1つ選んで、選手に能力を覚えさせます。◆普通能力は半分くらい、✦特殊能力（普通能力の上位版）はめったに成功しませんが、失敗するほど次は成功しやすくなります。",
+  fund:"赤字の時に増えるマスです。選手みんなで配信や広告の仕事をして、お金を集めます。",
+  scout:"ほかのチームのエースに声をかけられるマスです。給料を提示しておくと、年末のトライアウトに来てくれることがあります。",
   match:"大会の試合の日です。ここで試合が始まります。それまでの練習で選手をどれだけ仕上げられたかが勝負です。"};
 function sqHelp(t,done){
   if (!SQ_HELP[t]||(G.sqSeen=G.sqSeen||{})[t]) return done();
@@ -6210,7 +6227,7 @@ function cardFx(c,from,to,t,done,eff){
   const timers=[], T=(f,ms)=>timers.push(setTimeout(f,ms)); let fin=false;
   const end=()=>{ if(fin) return; fin=true; timers.forEach(clearTimeout); e.classList.remove("on"); e.onclick=null; done(); };
   e.innerHTML=`<div class="fxc"><u>${c.n}</u><b>${CARDS[c.k].n}</b>${eff<c.n?`<i class="gmul">${eff}マスで試合の日 → 効果 ×${CARD_M[eff]}</i>`:c.n>1?`<i class="gmul">効果 ×${CARD_M[c.n]}</i>`:""}</div>
-    <div class="gboard fxb">${G.board.map((x,i)=>`<i class="${i<=from?"past":""} ${x}" data-q="${i}" style="background:${SQ[x].c}">${SQ[x].i}</i>`).join("")}</div>
+    <div class="gboard fxb">${G.board.map((x,i)=>`<i class="${i<=from?"past":""} ${x}" data-q="${i}" style="background:${SQ[x].c}">${SQ[x].i}</i>`).join("")}</div>${datesRow()}
     <div class="fxs" id="gfxs"></div><small>タップで飛ばす</small>`;
   e.classList.add("on"); e.onclick=end; sfx("tap");
   const sq=i=>e.querySelector(`[data-q="${i}"]`); let at=from;
@@ -6263,6 +6280,7 @@ const EVENTS=[
 const nm=i=>esc(G.players[i].name);
 const EVH=`<div class="gevh" style="background:${SQ.event.c}"><i>？</i>出来事</div>`;
 function gameEvent(d,msg){
+  if (G.money!=null&&!G.offer&&Math.random()<0.3) return sponsorEvent(d,msg); // ときどきスポンサーの話
   const ev=pick(EVENTS), i=rnd(0,4);
   if (AUTO){ if(ev.c) pick(ev.c)[1](d,i); else ev.f(d,i); return hub(d,msg); }
   if (!ev.c){ const tx=ev.f(d,i); gsave(); modal(`${EVH}<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; return; }
@@ -6395,7 +6413,7 @@ function endMatch(){
   const mine=rows(G.players,"m"), mvp=mine.slice().sort((a,b)=>(b.kd.k-b.kd.d)-(a.kd.k-a.kd.d))[0];
   // 試合の経験：全員どれか1つ成長、勝てばもう1つ。試合の疲れでコンディションが下がる
   const d=[]; G.players.forEach((p,i)=>{ addStat(d,i,pick(STATS)[0],1); if(win) addStat(d,i,pick(STATS)[0],1); }); addStat(d,G.players.indexOf(mvp.p),"mental",1);
-  G.cond=clamp(G.cond-14,0,100); addMood(win?8:-8);
+  G.cond=clamp(G.cond-(G.house?10:14),0,100); addMood(win?8:-8);
   G.players.forEach((p,i)=>{ const x=Math.random(), f=formOf(p); addForm(i,x<0.3?(f>-1?-1:0):x<0.6?(f<1?1:0):0); }); addForm(G.players.indexOf(mvp.p),1); // 試合のあとは調子が動く。活躍した選手は上向く
   const st=STAGES[G.stage]; G.rec[G.mi]=win?"w":"l"; G.hist.push({s:G.stage,m:G.mi,win,sc,y:G.year||1});
   const W=G.rec.filter(x=>x==="w").length, L=G.rec.filter(x=>x==="l").length;
@@ -6413,7 +6431,7 @@ function endMatch(){
     <div style="flex:1"></div>
     ${next==="out"&&G.retry>0?`<button class="gbtn pri" id="gRetry">もう一度挑む<small>再戦は1プレイに1回だけ使えます</small></button><button class="gbtn" id="gNext">結果を受け入れる</button>`:`<button class="gbtn pri" id="gNext">次へ</button>`}`);
   if (win){ sfx("win"); confetti(120); } else sfx("bad");
-  const fin=()=>{ GM=null; afterMatch(); };
+  const fin=()=>{ GM=null; monthEnd(afterMatch); }; // 試合のあとに月末の収支
   $("gNext").onclick=fin;
   if ($("gRetry")) $("gRetry").onclick=()=>{ G.retry--; G.rec.length=G.mi; G.pend=null; newBoard(true); GM=null; hub(d,"コーチの抗議が認められ、再戦が決まりました。もう一度だけ挑めます。"); };
 }
@@ -6591,6 +6609,204 @@ function gsim(){
     while(!M.over&&M.n<40){ const r=mtBuild(M); S.rounds=[r]; S.ri=0; S.ver++; if(QP.has("gcalls")&&g===0) (out.calls=out.calls||[]).push(`R${r.mt.n} ${r.meSide}`,...buildCalls(r).map(c=>c.ban?`${c.t.toFixed(1)} 【${c.ban}】${c.sub}`:`${c.t.toFixed(1)} ${c.macro?(c.sub?"[IGL代理]":"[IGL]"):""}${c.p.name}: ${c.s}`)); mtSettle(M,r,combat()); }
     if (M.over.win===GM.me) out.w++; out.sc.push(M.sc[GM.me]+"-"+M.sc[GM.O]); out.rounds[0]+=M.sc[GM.me]; out.rounds[1]+=M.sc[GM.O]; }
   GM=null; const pre=document.createElement("pre"); pre.id="out"; pre.textContent=JSON.stringify(out); document.body.appendChild(pre);
+}
+
+// ===== 資金：試合は2か月に1回。毎月末に収支を出す（試合の間に1回、試合のあとに1回） =====
+// 単位は万円。支出は選手の給料（＋ゲーミングハウスの家賃、ブートキャンプ代）。収入はスポンサー料（人気で増える）、賞金、案件
+// 赤字（所持金がマイナス）の間は練習の伸びが半分になり、ボードに資金調達のマスが増える。年末までマイナスだと給料の高い選手が1人離れる
+const MONEY0=200, FAME0=10;
+const MK={sponsor0:80, sponsorFame:2, prize:[30,70,150], clear:[100,250], champ:1000, rent:80, houseInit:50, camp:150, devCost:[100,250,500], devK:0.1, campK:1.8, campCond:1.3, redK:0.5};
+// 選手が欲しがる給料（月、万円）：総合40で20万円、10上がるごとに約2倍
+const wantOf=p=>Math.max(15,Math.round(20*Math.pow(1.06,rating(p)-40)/5)*5);
+const salOf=p=>p.sal??(p.sal=wantOf(p));
+const yen=v=>`${v<0?"−":""}${Math.abs(Math.round(v)).toLocaleString()}万円`;
+const yenHtml=v=>`<b style="color:${v<0?"#ff6b6b":"#ffd36b"}">${yen(v)}</b>`;
+const fameOf=()=>G.fame??(G.fame=FAME0);
+const addFame=v=>{ G.fame=clamp(fameOf()+v,0,100); };
+const FAME_JA=f=>f>=80?"世界的":f>=60?"大人気":f>=40?"人気":f>=20?"注目株":"無名";
+const sponsorAmt=()=>MK.sponsor0+Math.round(MK.sponsorFame*fameOf());
+// ---- 日付：1シーズンは1月に始まり、2か月ごとに試合（9試合で翌年6月まで）。マスに日付をふる ----
+const MATCH_MON=2;
+const seasonY=()=>2027+2*((G.year||1)-1); // 1シーズン1年半＋オフ半年で、次のシーズンは2年後の1月から
+function boardDates(){ const m=(G.stage*3+G.mi)*MATCH_MON, s=new Date(seasonY(),m,1), e=new Date(seasonY(),m+MATCH_MON,0), days=Math.round((e-s)/864e5);
+  return Array.from({length:BOARD_N},(_,i)=>new Date(seasonY(),m,1+Math.round((i+1)/BOARD_N*days))); }
+const startDate=()=>new Date(seasonY(),(G.stage*3+G.mi)*MATCH_MON,1);
+const dateOfPos=()=>G.pos<0?startDate():boardDates()[Math.min(BOARD_N-1,G.pos)];
+const mdTxt=d=>`${d.getMonth()+1}月${d.getDate()}日`;
+const monthOf=()=>dateOfPos().getMonth()+1;
+// 最初の月が終わるマス（ここを越えたら1か月目の収支）
+const midIdx=()=>{ const s=startDate().getMonth(); return boardDates().findIndex(d=>d.getMonth()!==s); };
+const datesRow=()=>{ const ds=boardDates(); let pm=-1; return `<div class="gdates">${ds.map((d,i)=>{ const nm=d.getMonth()!==pm; pm=d.getMonth(); return `<span class="${nm?"m":""}">${nm?`${d.getMonth()+1}/`:""}${d.getDate()}</span>`; }).join("")}</div>`; };
+const isRed=()=>(G.money??0)<0;
+// 古いセーブにも資金を足す
+function moneyInit(){ if(G.money==null) G.money=MONEY0; fameOf(); G.dev=G.dev||0; G.mEarn=G.mEarn||0; roster().forEach(salOf); }
+// 練習の効果にかける倍率：デバイス、ブートキャンプ、赤字
+const pracK=()=>(1+MK.devK*(G.dev||0))*(G.camp?MK.campK:1)*(isRed()?MK.redK:1);
+const salTotal=()=>roster().reduce((s,p)=>s+salOf(p),0);
+
+// ---- 案件カード：練習の代わりにお金と人気を稼ぐ ----
+const JOBS={stream:{n:"配信",c:-3}, ad:{n:"広告撮影",c:-4}, show:{n:"イベント出演",c:-6}};
+const jobMoney=(k,n)=>{ const m=CARD_M[n]; return k==="stream"?Math.round(15*m+fameOf()/4):k==="ad"?Math.round(45*m):Math.round(10*m); };
+const jobFame=(k,n)=>k==="stream"?Math.round(1*CARD_M[n]):k==="show"?Math.round(4*CARD_M[n]):0;
+const jobDesc=c=>`${yenHtml(jobMoney(c.k,c.n))}${jobFame(c.k,c.n)?`<br>人気 ${"↑".repeat(Math.min(3,Math.ceil(jobFame(c.k,c.n)/3)))}`:""}${c.k==="show"?"<br>雰囲気↑":""}<br>練習なし`;
+function doJob(c){ const v=jobMoney(c.k,c.n); G.money+=v; G.mEarn=(G.mEarn||0)+v; addFame(jobFame(c.k,c.n)); if(c.k==="show") addMood(3);
+  return c.k==="stream"?`みんなで配信をして ${yen(v)} を稼ぎました。`:c.k==="ad"?`スポンサーの広告撮影で ${yen(v)} を稼ぎました。`:`イベントに出演して ${yen(v)}。ファンが増えました。`; }
+
+// ---- ボード：資金調達マスとスカウトマス ----
+function moneyBoard(){
+  if (isRed()) G.board=G.board.map((t,i)=>i<BOARD_N-1&&["none","plus","sp","cond"].includes(t)&&Math.random()<0.6?"fund":t);
+  if (Math.random()<0.35){ const c=G.board.map((t,i)=>i>0&&i<BOARD_N-1&&t!=="fund"?i:-1).filter(i=>i>=0); if(c.length) G.board[pick(c)]="scout"; }
+}
+function fundSquare(d,msg){
+  const kind=pick([["配信",40],["広告撮影",60],["イベント出演",35]]), v=kind[1]+Math.round(fameOf()/2)+rnd(-5,10);
+  G.money+=v; G.mEarn=(G.mEarn||0)+v; addFame(1); addCond(-4);
+  hub(d,msg+`<br><b style="color:${SQ.fund.c}">資金調達のマス</b>：選手みんなで${kind[0]}をして ${yen(v)} を集めました。${isRed()?"まだ赤字です。":"赤字を抜けました！"}`);
+}
+
+// ---- 月末の収支 ----
+function monthEnd(done,mid){ // mid＝試合の間の月末（賞金などはなし）
+  const P=mid?{}:(G.pend||{}), win=!mid&&G.hist.length&&G.hist[G.hist.length-1].win, st=G.stage, mon=mid?startDate().getMonth()+1:boardDates()[BOARD_N-1].getMonth()+1;
+  const inc=[["スポンサー料",sponsorAmt()]];
+  if (win) inc.push(["賞金（勝利）",MK.prize[st]]);
+  if (P.next==="clear") inc.push([`${STAGES[st].name} 突破ボーナス`,MK.clear[st]]);
+  if (P.next==="champ") inc.push(["世界一の賞金",MK.champ]);
+  const off=G.offer; if (off&&off.st===st&&(P.next==="clear"||P.next==="champ")){ inc.push([`${off.co} の成功報酬`,off.amt]); G.offer=null; }
+  if (off&&P.next==="out"){ G.offer=null; }
+  if (G.mEarn) inc.push(["案件・資金調達",G.mEarn]);
+  const out=[["選手の給料",salTotal()]];
+  if (G.house) out.push(["ゲーミングハウス家賃",MK.rent]);
+  if (G.camp) out.push(["ブートキャンプ",MK.camp]);
+  const sum=L=>L.reduce((s,x)=>s+x[1],0), was=G.money, net=sum(inc)-G.mEarn-sum(out); // 案件のお金はもう入っているので残高の計算では足さない
+  G.money=was+net; G.mEarn=0; if(!mid){ G.camp=false;
+  win?addFame(P.next==="champ"?15:P.next==="clear"?6:2):addFame(-1); }
+  gsave(); if (AUTO) return done();
+  const rows=(L,sg)=>L.map(([k,v])=>`<tr><td>${k}</td><td style="text-align:right;color:${sg>0?"#7be3a0":"#ff8a8a"}">${sg>0?"+":"−"}${yen(v)}</td></tr>`).join("");
+  const bal=sum(inc)-sum(out);
+  screen(`<div class="gtop"><b>${mon}月の収支</b><span>${G.year||1}年目</span></div>
+    <div class="gcard"><table class="gres gmoney">${rows(inc,1)}${rows(out,-1)}
+      <tr class="gsum"><td>今月の収支</td><td style="text-align:right">${bal>=0?"+":""}${yenHtml(bal)}</td></tr>
+      <tr class="gsum"><td>所持金</td><td style="text-align:right">${yenHtml(G.money)}</td></tr></table></div>
+    <div class="gcard glog">${G.money<0?`<b style="color:#ff6b6b">赤字です。</b>プラスに戻るまで練習の伸びが半分になり、資金調達のマスが増えます。年末までに戻せないと、給料が払えず選手が1人チームを離れます。`
+      :bal<0?"今月は赤字でしたが、まだ貯金があります。案件カードで稼ぐのも手です。":"今月は黒字です。余ったお金は「投資」でデバイスやゲーミングハウスに使えます。"}<br>チームの人気：<b>${FAME_JA(fameOf())}</b>（来月のスポンサー料 ${yen(sponsorAmt())}）</div>
+    <div style="flex:1"></div><button class="gbtn pri" id="gNext">${mid?"育成にもどる":"次へ"}</button>`);
+  if (G.money<0) sfx("bad"); else if (bal>0) sfx("up");
+  $("gNext").onclick=done;
+}
+// 年末（敗退時）に赤字なら、給料のいちばん高い選手が離れる。借金はスポンサーに頭を下げて整理する
+function yearEndMoney(){
+  if (!isRed()) return null;
+  const all=roster(); if (all.length<=1) return null;
+  const p=all.slice().sort((a,b)=>salOf(b)-salOf(a))[0];
+  const i=G.players.indexOf(p); if(i>=0) G.players[i]=null; else G.bench.splice(G.bench.indexOf(p),1);
+  const h=G.house; G.money=0; G.house=false; gsave();
+  return `給料が払えず、<b>${esc(p.name)}</b>（月${yen(salOf(p))}）がチームを離れました。借金はスポンサーに頭を下げて整理しました${h?"。ゲーミングハウスも引き払いました":""}。`;
+}
+
+// ---- 投資：デバイス、ゲーミングハウス、ブートキャンプ ----
+function investView(back){
+  const dl=G.dev||0, pc=MK.devCost[dl], atStart=G.pos<0;
+  const row=(id,title,desc,btn,ok)=>`<div class="gcard ginv"><b>${title}</b><small>${desc}</small><button class="gbtn sm ${ok?"pri":""}" id="${id}" ${ok?"":"disabled"}>${btn}</button></div>`;
+  modal(`<h3>投資 <button class="gbtn sm" id="iHelp" style="display:inline-block;width:auto;padding:2px 10px;min-height:0;font-size:12px;margin-left:6px">お金のしくみ</button></h3><p class="muted">所持金 ${yenHtml(G.money)}　毎月の給料 ${yen(salTotal())}${G.house?`＋家賃 ${yen(MK.rent)}`:""}</p>
+    ${row("iDev",`デバイス強化 Lv${dl}${dl<3?` → ${dl+1}`:"（最大）"}`,`練習の伸びが +${MK.devK*100}% ずつ上がります（今 +${dl*MK.devK*100}%）。1回払い。`,dl<3?`${yen(pc)} で強化`:"最大です",dl<3&&G.money>=pc)}
+    ${G.house?row("iHouse","ゲーミングハウス（契約中）",`家賃 月${yen(MK.rent)}。体調の戻りが良く、雰囲気も上がります。ブートキャンプができます。`,"解約する",true)
+      :row("iHouse","ゲーミングハウス",`家賃 月${yen(MK.rent)}（初期費用 ${yen(MK.houseInit)}）。休養とリフレッシュの回復が増え、試合の疲れも軽くなります。ブートキャンプの条件です。`,`${yen(MK.houseInit)} で借りる`,G.money>=MK.houseInit+MK.rent)}
+    ${G.camp?row("iCamp","ブートキャンプ（実施中）","次の試合までの練習の伸びが大きくなっています。そのぶん疲れやすいです。","実施中",false)
+      :row("iCamp","ブートキャンプ",`次の試合までの2か月、選手がハウスに泊まり込みます。練習の伸びが約${MK.campK}倍、特訓のマスも増えますが、疲れやすくなります。毎月末に ${yen(MK.camp)}。${G.house?"":"<br>※ゲーミングハウスが必要です。"}${atStart?"":"<br>※試合のあと（スタート地点）でだけ申し込めます。"}`,`やる（月${yen(MK.camp)}）`,G.house&&atStart&&G.money>=MK.camp)}
+    <button class="gbtn sm" id="mNo">閉じる</button>`);
+  $("mNo").onclick=()=>{ closeModal(); back(); }; $("iHelp").onclick=()=>moneyGuide(()=>investView(back));
+  $("iDev").onclick=()=>{ if(dl>=3||G.money<pc) return; G.money-=pc; G.dev=dl+1; sfx("big"); gsave(); investView(back); };
+  $("iHouse").onclick=()=>{ if(G.house){ G.house=false; G.camp=false; } else { if(G.money<MK.houseInit+MK.rent) return; G.money-=MK.houseInit; G.house=true; addMood(6); sfx("big"); } gsave(); investView(back); };
+  $("iCamp").onclick=()=>{ if(!G.house||!atStart||G.camp) return; G.camp=true; for(let n=0;n<2;n++){ const c=G.board.map((t,i)=>i>0&&i<BOARD_N-1&&(t==="none"||t==="minus")?i:-1).filter(i=>i>=0); if(c.length) G.board[pick(c)]="sp"; } sfx("big"); confetti(50); gsave(); investView(back); };
+}
+
+// ---- スポンサーの話（出来事マス）：条件つきの成功報酬か、少なめの前金か ----
+const SPONSORS=["ネオフィジー","カゼキリ電機","ミナモ食品","ヒカリ通信","ソラマチ飲料","クロガネ工業","ユメノ製菓","アマツ自動車"];
+function sponsorEvent(d,msg){
+  const st=G.stage, big=[300,600,1200][st], pre=Math.round(big/4/10)*10, co=pick(SPONSORS), goal=st===2?"ワールドファイナルで優勝":`${STAGES[st].name}を突破`;
+  const take=k=>{ let tx; if(k===0){ G.offer={st,amt:big,co}; tx=`${co} と成功報酬つきで契約しました。${goal}すれば ${yen(big)} が入ります。`; } else { G.money+=pre; G.mEarn=(G.mEarn||0)+pre; tx=`${co} から前金 ${yen(pre)} を受け取りました。`; } addFame(2); gsave(); return tx; };
+  if (AUTO){ take(Math.random()<0.5?0:1); return hub(d,msg); }
+  modal(`${EVH}<h3>スポンサーの話</h3><p><b>${co}</b> から契約の話が来ました。どちらにしますか？</p>
+    <button class="gbtn sm" data-c="0">成功報酬　${yen(big)}<small>${goal}したら入る。ダメなら0</small></button>
+    <button class="gbtn sm" data-c="1">前金　${yen(pre)}<small>今すぐ確実にもらえる</small></button>`); tapGuard();
+  document.querySelectorAll("#gmbody [data-c]").forEach(b=>b.onclick=()=>{ const tx=take(+b.dataset.c); modal(`${EVH}<h3>スポンサーの話</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; });
+}
+
+// ---- スカウト：相手チームのエースに給料を提示しておくと、年末のトライアウトに来てくれることがある ----
+// 実在の人の名前は、本人の許可をもらったものだけをここに入れる（{name, ag:ロールの役, p:総合の目安}）。空なら出てこない
+const LEGENDS=["メイ","エース","クルズ","シュガゼロ","アカメ","アブソル","ラズ","デップ","ネス","ショータ","テンズ"].map((name,i)=>({name,p:68+(i*7)%7}));
+const OFFER_K=[0.8,1,1.3], OFFER_P=[0.2,0.4,0.65], TRY_P=[0.45,0.75,0.95];
+const offerAmts=p=>OFFER_K.map(k=>Math.max(10,Math.round(wantOf(p)*k/5)*5));
+const scoutProb=(s,k)=>clamp(OFFER_P[k]+(s.tries>1?0.15:0)+fameOf()/400,0.05,0.95);
+const feelTxt=x=>x>=0.7?`<b style="color:#7be3a0">好感触</b>`:x>=0.4?`<b style="color:#ffd36b">迷っている</b>`:`<b style="color:#ff8a8a">厳しそう</b>`;
+function scoutTeams(){ // 今の大会と次の大会のチームから3つ
+  const pool=[]; for(let s=Math.max(0,G.stage-1);s<=Math.min(2,G.stage+1);s++) for(let m=0;m<3;m++) pool.push([s,m]);
+  return pool.sort(()=>Math.random()-0.5).slice(0,3).map(([s,m])=>{ const t=oppTeam(s,m), ace=t.players.slice().sort((a,b)=>rating(b)-rating(a))[0];
+    const key=`${G.year||1}:${t.name}`; const p={ag:ace.ag,name:ace.name,face:ace.face,ch:MY_CH[ace.ag],c:2,per:pick(Object.keys(PERS)),form:0,ab:[],aim:ace.aim,sense:ace.sense,skill:ace.skill,mental:ace.mental};
+    let k2=key; if (LEGENDS.length&&Math.random()<0.1){ const L=pick(LEGENDS); p.name=L.name; p.ag=L.ag||p.ag; for(const [k] of STATS) p[k]=clamp(Math.max(L.p,t.p+6)+rnd(-3,3),5,95); p.legend=1; k2=`${G.year||1}:L:${L.name}`; }
+    return {key:k2,team:t.name,tp:t.p,p}; });
+}
+function scoutSquare(d,msg){
+  G.scout=G.scout||[]; const head=`<b style="color:${SQ.scout.c}">スカウトのマス</b>：`;
+  if (AUTO) return hub(d,msg);
+  const teams=scoutTeams();
+  const list=()=>modal(`<div class="gevh" style="background:${SQ.scout.c}"><i>${SQ.scout.i}</i>スカウト</div><h3>どのエースに声をかけますか？</h3><p class="muted">1人に1回アピールできます。提示した給料が高いほど、年末のトライアウトに来てくれやすくなります。同じ選手には2回まで。</p>
+    ${teams.map((t,n)=>{ const s=G.scout.find(x=>x.key===t.key), done=s&&s.tries>=2;
+      return `<button class="gbtn sm gcand cmp" data-t="${n}" ${done?"disabled":""}><span class="who">${faceTok(t.p.face,ROLE_COL[CHAR_OF[t.p.ag]],"m")}<span><b>${esc(t.p.name)}</b>${t.p.legend?`<em style="color:#ffd36b">レジェンド</em>`:""}<em style="color:#9fd0ff">${ROLE_JA[t.p.ag]}</em><small>${esc(t.team)}（チーム総合 ${grade(t.tp)}）${s?`<br>交渉 ${s.tries}/2回　前回 月${yen(s.offer)}・${feelTxt(s.prob)}`:""}</small></span><u>${grHtml(rating(t.p))}</u></span>${stLine(t.p)}${sameRoleTxt(t.p)}</button>`; }).join("")}
+    <button class="gbtn sm" id="mNo" style="background:none;border:none;color:var(--muted)">今回は見送る</button>`);
+  const offer=t=>{ const s0=G.scout.find(x=>x.key===t.key), am=offerAmts(t.p);
+    modal(`<div class="gevh" style="background:${SQ.scout.c}"><i>${SQ.scout.i}</i>スカウト</div><h3>${esc(t.p.name)} に給料を提示</h3><p>希望は月 ${yen(wantOf(t.p))} くらいのようです。来てくれたら、提示した給料を2年間払います。今の給料の合計は月 ${yen(salTotal())}。</p>
+      ${am.map((v,k)=>`<button class="gbtn sm" data-k="${k}" ${s0&&v<=s0.offer?"disabled":""}>月 ${yen(v)}<small>${["控えめ","希望どおり","思い切って多め"][k]}${s0&&v<=s0.offer?"（前回以下は出せない）":""}</small></button>`).join("")}
+      <button class="gbtn sm" id="mBack" style="background:none;border:none;color:var(--muted)">戻る</button>`); tapGuard();
+    $("mBack").onclick=list;
+    document.querySelectorAll("#gmbody [data-k]").forEach(b=>b.onclick=()=>{ const k=+b.dataset.k; let s=s0; if(!s){ s={key:t.key,team:t.team,p:t.p,tries:0}; G.scout.push(s); }
+      s.tries++; s.offer=am[k]; s.prob=scoutProb(s,k); gsave(); closeModal(); sfx("tap");
+      hub(d,msg+`<br>${head}<b>${esc(t.p.name)}</b>（${esc(t.team)}）に月 ${yen(s.offer)} を提示しました。反応は ${feelTxt(s.prob)}。来てくれるかは年末のトライアウトで分かります。`); }); };
+  list(); $("mNo").onclick=()=>{ closeModal(); hub(d,msg+`<br>${head}今回は見送りました。`); };
+  document.querySelectorAll("#gmbody [data-t]").forEach(b=>b.onclick=()=>offer(teams[+b.dataset.t]));
+}
+// トライアウトの候補にスカウトした選手を足す（来てくれると決まった選手だけ、★スカウトの印つき）
+function scoutJoiners(usedN){ const out=[]; for(const s of G.scout||[]){ if(Math.random()<s.prob&&!usedN.has(s.p.name)){ const p=JSON.parse(JSON.stringify(s.p)); p.sal=s.offer; p.scouted=1; p.ok=1; out.push(p); usedN.add(p.name); } } G.scout=[]; return out; }
+// トライアウトでふつうの候補を取る時：給料を3択で提示して、来てくれるかが決まる
+function tryoutOffer(p,done){
+  const am=offerAmts(p);
+  if (AUTO){ p.sal=am[1]; return done(Math.random()<TRY_P[1]); }
+  modal(`<h3>${esc(p.name)} に給料を提示</h3><p>希望は月 ${yen(wantOf(p))} くらいです。高いほど来てくれやすくなります。決めた給料は2年間払います。<br>所持金 ${yenHtml(G.money)}・今の給料の合計 月${yen(salTotal())}</p>
+    ${am.map((v,k)=>`<button class="gbtn sm" data-k="${k}">月 ${yen(v)}<small>${["控えめ（来てくれるかは五分五分）","希望どおり（たぶん来てくれる）","多め（ほぼ確実）"][k]}</small></button>`).join("")}
+    <button class="gbtn sm" id="mNo" style="background:none;border:none;color:var(--muted)">やめる</button>`); tapGuard();
+  $("mNo").onclick=()=>{ closeModal(); done(null); };
+  document.querySelectorAll("#gmbody [data-k]").forEach(b=>b.onclick=()=>{ const k=+b.dataset.k; closeModal(); p.sal=am[k]; done(Math.random()<clamp(TRY_P[k]+fameOf()/1000,0,0.99)); });
+}
+
+// ---- お金のしくみの説明スライド（実際の画面の部品を見せながら）。最初に1回だけ自動で出る。投資の画面からも見られる ----
+function moneyGuide(done){
+  const sqs=["plus","event","none","scout","cond","plus","minus","event","sp","none","match"], ds=boardDates();
+  let pm=-1; const dates=ds.map(d=>{ const nm=d.getMonth()!==pm; pm=d.getMonth(); return `<span class="${nm?"m":""}">${nm?`${d.getMonth()+1}/`:""}${d.getDate()}</span>`; }).join("");
+  const board=(list,mark)=>`<div class="gboard">${list.map((t,i)=>`<i class="${t}${mark===i?" now":""}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div><div class="gdates">${dates}</div>`;
+  const card=(k,n,desc,land)=>`<div class="gbtn sm gcardbtn"><u>${n}</u><b>${CARDS[k].n}</b><small>${desc}</small><em style="background:${SQ[land].c}">→ ${SQ[land].n}</em></div>`;
+  const tr=(k,v)=>`<tr><td>${k}</td><td style="text-align:right;color:${v>0?"#7be3a0":"#ff8a8a"}">${v>0?"+":"−"}${yen(Math.abs(v))}</td></tr>`;
+  const P=[
+    {t:"チームにお金が入りました",d:"これからはお金のやりくりもコーチの仕事です。所持金は育成画面の右上に出ています。最初の軍資金は200万円。タップすると「投資」ができます。",
+      ui:`<div class="grow2 gbars"><div class="gcond hi">体調<span class="gbar"><i style="width:80%"></i></span><span>80</span></div><div class="gcond hi">雰囲気<span class="gbar"><i style="width:60%"></i></span><span>良い</span></div><span class="gmoneyb">${yen(MONEY0)}</span></div>`},
+    {t:"試合は2か月に1回",d:"マスの下の数字が日付です。黄色は月のはじめ。試合までに月が1回変わり、その月末と試合のあとに、毎月の収支が出ます。",
+      ui:board(sqs,-1)},
+    {t:"毎月の収支",d:"入るのはスポンサー料（チームの人気で増える）、勝った時の賞金、大会突破のボーナス。出ていくのは主に選手の給料です。",
+      ui:`<table class="gres gmoney">${tr("スポンサー料",100)}${tr("賞金（勝利）",30)}${tr("選手の給料",-85)}<tr class="gsum"><td>所持金</td><td style="text-align:right">${yenHtml(245)}</td></tr></table>`},
+    {t:"案件カードで稼ぐ",d:"手札に配信・広告撮影・イベント出演のカードが来ることがあります。練習はできませんが、お金と人気が入ります。練習か、お金か。毎回の選択です。",
+      ui:`<div class="grow2 ghand">${card("ad",3,jobDesc({k:"ad",n:3}),"plus")}${card("shoot",3,`全員のエイム ${upTxt(1,3)}<br>体調 ↓↓`,"event")}</div>`},
+    {t:"赤字になると",d:"所持金がマイナスの間は、練習の伸びが半分になり、¥の資金調達マスが増えます。年末まで赤字のままだと、給料が払えず選手が1人チームを離れます。",
+      ui:`<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><span class="gmoneyb red">${yen(-120)}</span></div>${board(["fund","event","fund","minus","fund","plus","fund","event","none","fund","match"],-1)}`},
+    {t:"黒字なら投資",d:"デバイスは一度買えばずっと練習が伸びやすく。ゲーミングハウスは家賃がかかるけれど体調が戻りやすく。ハウスがあればブートキャンプで2か月一気に鍛えられます。",
+      ui:`<div class="ginv"><b>デバイス強化 Lv0 → 1</b><small>練習の伸び +10%</small></div><div class="ginv"><b>ゲーミングハウス</b><small>家賃 月${yen(MK.rent)}・回復が増える</small></div><div class="ginv"><b>ブートキャンプ</b><small>練習 ×${MK.campK}・月${yen(MK.camp)}</small></div>`},
+    {t:"スポンサーの話",d:"出来事のマスで、スポンサーから契約の話が来ることがあります。大会を勝ち抜いたらもらえる大きな成功報酬か、すぐもらえる前金か。チームの力と相談です。",
+      ui:`<div class="gbtn sm">成功報酬　${yen(300)}<small>ジャパンカップを突破したら入る。ダメなら0</small></div><div class="gbtn sm">前金　${yen(80)}<small>今すぐ確実にもらえる</small></div>`},
+    {t:"給料とスカウト",d:"「探」のマスでは、ほかのチームのエースに給料を提示できます。高いほど年末のトライアウトに来てくれやすく、来てくれた選手には★がつきます。トライアウトでも給料を提示し、決めた額を2年間払います。",
+      ui:`<div class="gbtn sm">月 ${yen(40)}<small>控えめ</small></div><div class="gbtn sm">月 ${yen(50)}<small>希望どおり</small></div><div class="gbtn sm">月 ${yen(65)}<small>思い切って多め</small></div><div style="margin-top:4px;font-size:12px">トライアウトの候補：<em style="color:#1fb5a5;font-style:normal;font-weight:800">★スカウト</em></div>`}];
+  let i=0; const show=()=>{ const x=P[i];
+    modal(`<div class="gslide"><small class="muted">お金のしくみ ${i+1} / ${P.length}</small><h3>${x.t}</h3><div class="gslui">${x.ui}</div><p>${x.d}</p>
+      <div class="grow2"><button class="gbtn sm" id="sPrev">${i?"前へ":"閉じる"}</button><button class="gbtn sm pri" id="sNext">${i===P.length-1?"わかった":"次へ"}</button></div></div>`);
+    const fin=()=>{ closeModal(); (G.tut=G.tut||{}).money=1; gsave(); if(done) done(); };
+    $("sPrev").onclick=()=>{ if(!i) return fin(); i--; show(); }; $("sNext").onclick=()=>{ if(i===P.length-1) return fin(); i++; show(); }; };
+  show();
 }
 
 // ===== 開発用：スキル配置ツール（tool.html だけに入る。ゲーム本体の index.html には入らない） =====
