@@ -16,3 +16,7 @@ print('built',len(head)+len(js))
 tjs=js+'\n'+open(d+'devtool.js').read()
 open(os.path.join(d,'..','tool.html'),'w').write(__import__('re').sub(r'<title>.*?</title>','<title>スキル配置ツール（開発用）</title>',head)+'<script>\n{\n'+tjs+'\n}\n</script>\n</body>\n</html>\n')
 print('built tool',len(tjs))
+# ストーリーだけを見るページ（ゲームと同じ中身で、開くとストーリーの一覧が出る）
+html=open(out).read()
+open(os.path.join(d,'..','story.html'),'w').write(html.replace('<script>\n{\n','<script>window.STORY_ONLY=1;</script>\n<script>\n{\n',1).replace('<title>','<title>ストーリー｜',1))
+print('built story')
