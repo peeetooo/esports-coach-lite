@@ -6153,7 +6153,7 @@ function cardFx(c,from,to,t,done,eff){
   T(hop,650);
 }
 function spSquare(d,msg){
-  // 特訓：普通能力を1つ覚える（必ず成功）か、持っている普通能力を特殊能力にする挑戦（成功しにくい。失敗するたびに次は成功しやすくなる）
+  // 特訓：普通能力を1つ覚える（成功は半分）か、持っている普通能力を特殊能力にする挑戦（成功しにくい。失敗するたびに次は成功しやすくなる）
   const opts=[], ch=[];
   G.players.forEach((p,i)=>{ if((p.sp||[]).length>=SP_MAX) return; for(const k of p.ab||[]) ch.push({i,k,t:"s"}); });
   if (ch.length) opts.push(pick(ch));
@@ -6164,13 +6164,15 @@ function spSquare(d,msg){
     if (o.t==="s"){
       if (Math.random()<rate(o)){ upAb(o.i,o.k); lv=2; txt=`<b>${nm(o.i)}</b> の「${ABIL[o.k].n}」が特殊能力「${ABIL[o.k].sn}」に目覚めました！`; }
       else { (p.spx=p.spx||{})[o.k]=(p.spx[o.k]||0)+1; addStat(d,o.i,AB_STAT[o.k],2); gsave(); sfx("bad");
-        return hub(d,msg+`<br>${head}<b>${nm(o.i)}</b> は「${ABIL[o.k].sn}」まであと一歩でした。手ごたえはあったので、次は成功しやすくなります。`); } }
+        return hub(d,msg+`<br>${head}残念…… <b>${nm(o.i)}</b> には「${ABIL[o.k].sn}」はまだ早かった……`); } }
+    else if (Math.random()<0.5){ addStat(d,o.i,AB_STAT[o.k],1); gsave(); sfx("bad"); // 普通能力も半分は失敗する
+      return hub(d,msg+`<br>${head}残念…… <b>${nm(o.i)}</b> には「${ABIL[o.k].n}」はまだ早かった……`); }
     else { (p.ab=p.ab||[]).push(o.k); txt=`<b>${nm(o.i)}</b> が「${ABIL[o.k].n}」を身につけました。`; }
     gsave(); const go=()=>hub(d,msg+`<br>${head}${txt}`); if(AUTO) go(); else abilFx(o.i,o.k,go,null,lv); };
   if (!opts.length) return hub(d,msg);
   if (AUTO) return take(opts[0]);
   modal(`<div class="gevh" style="background:${SQ.sp.c}"><i>★</i>特訓</div><h3>特訓のマス</h3><p>コーチがつきっきりで教えます。どれにしますか？</p>${opts.map((o,n)=>{ const p=G.players[o.i], sp=o.t==="s";
-    return `<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left;${sp?`border-color:${AB_COL[2]};background:#2a2410`:""}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${sp?`<b style="color:${AB_COL[2]}">✦ 特殊能力に挑戦</b><br>${nm(o.i)} の「${ABIL[o.k].n}」を「${ABIL[o.k].sn}」に<small>成功率 ${Math.round(rate(o)*100)}%　${ABIL[o.k].sd}</small>`:`<b style="color:${AB_COL[1]}">◆ 普通能力</b><br>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small>`}</span></button>`; }).join("")}`);
+    return `<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left;${sp?`border-color:${AB_COL[2]};background:#2a2410`:""}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${sp?`<b style="color:${AB_COL[2]}">✦ 特殊能力に挑戦</b><br>${nm(o.i)} の「${ABIL[o.k].n}」を「${ABIL[o.k].sn}」に<small>${ABIL[o.k].sd}</small>`:`<b style="color:${AB_COL[1]}">◆ 普通能力</b><br>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small>`}</span></button>`; }).join("")}`);
   document.querySelectorAll("#gmbody [data-sp]").forEach(b=>b.onclick=()=>{ closeModal(); take(opts[+b.dataset.sp]); });
 }
 // ---- 練習のあとのイベント ----
