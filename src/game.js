@@ -345,11 +345,17 @@ function gameDom(){
   for(const id of ["gplanT","gplanB"]){ const e=document.createElement("div"); e.id=id; e.className="gplan"; $("main").appendChild(e); }
   setInterval(hudTick,120);
 }
-// 育成画面の背景動画（暗くぼかした練習風景。bg/ の4本を順番に流す。ミュート・自動再生・インライン）
-const BG_VIDS=["practice","coach","screen","lounge"]; let bgI=Math.floor(Math.random()*BG_VIDS.length);
-function hubBg(on){ const v=$("gbgv"); if(!v) return; document.body.classList.toggle("ghubbg",!!on&&!v.dataset.bad);
-  if(!on){ v.pause(); return; } if(v.dataset.bad) return;
-  if(!v.dataset.init){ v.dataset.init=1; v.muted=true; v.onended=()=>{ bgI=(bgI+1)%BG_VIDS.length; v.src=`bg/${BG_VIDS[bgI]}.mp4`; v.play().catch(()=>{}); }; v.onerror=()=>{ v.dataset.bad=1; document.body.classList.remove("ghubbg"); }; v.src=`bg/${BG_VIDS[bgI]}.mp4`; }
+// 育成画面の背景動画（暗くぼかした練習風景。ミュート・自動再生・インライン）。今いるマスの種類に合う動画を流し、終わったら同じ種類の次の動画へ
+const BG_BY={start:["practice","coach"],none:["practice","screen"],plus:["practice","screen"],cond:["lounge"],minus:["practice"],event:["lounge","screen"],sp:["coach"],match:["screen","coach"]};
+const BG_BAD=new Set(); let bgKey="", bgI=0;
+function hubBg(on,key){ const v=$("gbgv"); if(!v) return;
+  if(!on){ document.body.classList.remove("ghubbg"); v.pause(); return; }
+  const list=(BG_BY[key]||BG_BY.none).filter(n=>!BG_BAD.has(n)); if(!list.length){ document.body.classList.remove("ghubbg"); return; }
+  document.body.classList.add("ghubbg");
+  if(!v.dataset.init){ v.dataset.init=1; v.muted=true;
+    v.onended=()=>{ const l=(BG_BY[bgKey]||BG_BY.none).filter(n=>!BG_BAD.has(n)); if(l.length>1){ bgI=(bgI+1)%l.length; v.src=`bg/${l[bgI]}.mp4`; } else v.currentTime=0; v.play().catch(()=>{}); };
+    v.onerror=()=>{ const n=(v.getAttribute("src")||"").replace(/^bg\/|\.mp4$/g,""); BG_BAD.add(n); bgKey=""; if(document.body.classList.contains("ghubbg")) hubBg(true,v.dataset.key); }; }
+  if(key!==bgKey||!v.getAttribute("src")){ bgKey=key; v.dataset.key=key; bgI=Math.floor(Math.random()*list.length); v.src=`bg/${list[bgI]}.mp4`; }
   v.play().catch(()=>{}); }
 const show=cls=>{ document.body.classList.remove("gscreen","gmatch"); document.body.classList.add(cls); };
 function screen(html,fit){ show("gscreen"); hubBg(false); $("gwrap").classList.toggle("fit",!!fit); $("gwrap").innerHTML=html; $("game").scrollTop=0; }
@@ -567,7 +573,7 @@ function hub(delta,msg){
     ${end?`<button class="gbtn pri" id="gGo">試合へ<small>${esc(op.name)} 戦</small></button>`:`<div class="grow2 ghand">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}</b><small>${cardDesc({...c,n:stepsOf(c)})}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>`}
     ${playerRows(G.players,delta)}
     ${(G.bench||[]).length?`<div class="gbench"><span>ベンチ</span>${G.bench.map((p,j)=>`<button data-bj="${j}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")}${roleDot(p.ag)}${esc(p.name)}</button>`).join("")}</div>`:""}
-    <div class="gfoot"><button id="gSnd">音：${G.mute?"OFF":"ON"}</button><button id="gHelp">使い方</button><button id="gTitle">タイトルへ</button></div>`,true); hubBg(true);
+    <div class="gfoot"><button id="gSnd">音：${G.mute?"OFF":"ON"}</button><button id="gHelp">使い方</button><button id="gTitle">タイトルへ</button></div>`,true); hubBg(true,G.pos<0?"start":G.board[G.pos]);
   $("gSnd").onclick=()=>{ G.mute=!G.mute; gsave(); $("gSnd").textContent="音："+(G.mute?"OFF":"ON"); sfx("up"); };
   $("gTitle").onclick=titleScreen; $("gHelp").onclick=()=>tutorial("hub",TUT_HUB); bindTiles(()=>hub(delta,msg)); document.querySelectorAll("[data-bj]").forEach(b=>b.onclick=()=>benchDetail(+b.dataset.bj,()=>hub(delta,msg)));
   const ups=rankUps(), tut=()=>{ if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB); };
