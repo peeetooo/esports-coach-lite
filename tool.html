@@ -6173,9 +6173,23 @@ function doCard(hi,idx){
   else if (t==="minus"){ if(Math.random()<0.5){ addCond(-12); addMood(-3); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：夜更かしする選手が続出。体調が下がりました。`; } else { addForm(i,-1); addStat(d,i,"mental",-1); msg+=`<br><b style="color:${SQ.minus.c}">トラブルのマス</b>：<b>${nm(i)}</b> が調子を崩しました。`; } }
   else if (t==="match") msg+="<br>いよいよ試合の日です。";
   gsave();
-  const go=()=>{ if (t==="event") return gameEvent(d,msg); if (t==="sp") return spSquare(d,msg); hub(d,msg); };
-  if (AUTO) return go();
+  const go0=()=>{ if (t==="event") return gameEvent(d,msg); if (t==="sp") return spSquare(d,msg); hub(d,msg); };
+  if (AUTO) return go0();
+  const go=()=>sqHelp(t,go0);
   cardFx(c0,from,G.pos,t,go,c.n);
+}
+// 初めて止まった種類のマスは、どんなマスかを1回だけ説明する (G.sqSeen に記録)
+const SQ_HELP={plus:"チームの能力が少し伸びるマスです。全員のどれか1つの能力が上がり、1人の調子も上がります。",
+  cond:"オフでひと息つくマスです。チームの体調が回復し、雰囲気も良くなります。体調が低いと練習の伸びが落ちるので、ありがたいマスです。",
+  minus:"困ったことが起きるマスです。体調が下がったり、誰かが調子を崩したりします。",
+  event:"何が起きるか分からないマスです。良いことも悪いこともあり、コーチとしてどう対応するか選ぶ場面もあります。",
+  sp:"コーチがつきっきりで教えるマスです。候補から1つ選んで、選手に能力を覚えさせます。◆普通能力は半分くらい、✦特殊能力（普通能力の上位版）はめったに成功しませんが、失敗するほど次は成功しやすくなります。",
+  match:"大会の試合の日です。ここで試合が始まります。それまでの練習で選手をどれだけ仕上げられたかが勝負です。"};
+function sqHelp(t,done){
+  if (!SQ_HELP[t]||(G.sqSeen=G.sqSeen||{})[t]) return done();
+  G.sqSeen[t]=1; gsave();
+  modal(`<div class="gevh" style="background:${SQ[t].c};${t==="match"?"color:#111":""}"><i>${SQ[t].i}</i>はじめてのマス</div><h3>${SQ[t].n}のマス</h3><p>${SQ_HELP[t]}</p><button class="gbtn pri" id="mOk">わかった</button>`); tapGuard();
+  $("mOk").onclick=()=>{ closeModal(); done(); };
 }
 // カードを使った時の演出：カード名 → コマがマスを進む → 止まったマスを大きく見せる。タップで飛ばせる
 function cardFx(c,from,to,t,done,eff){
