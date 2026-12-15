@@ -187,6 +187,8 @@ const _start=start; start=function(){ _start(); gameBoot(); };
 const GCSS=`
 #game{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 80% at 50% 0%,#18223a 0%,#0d0f13 60%);overflow:auto;-webkit-overflow-scrolling:touch;display:none}
 body.gscreen #game{display:block}
+#gbgv,#gbgsh{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .6s}#gbgv{object-fit:cover;background:#0d0f13}#gbgsh{background:linear-gradient(180deg,rgba(9,11,16,.45),rgba(9,11,16,.3) 45%,rgba(9,11,16,.55))}#game #gwrap{position:relative;z-index:1}
+body.ghubbg #gbgv,body.ghubbg #gbgsh{opacity:1}body.ghubbg #game .gcard,body.ghubbg #game .gtile{background:rgba(22,26,35,.62);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 #game .wrap{max-width:480px;margin:0 auto;padding:16px 14px calc(28px + env(safe-area-inset-bottom));min-height:100%;display:flex;flex-direction:column;gap:12px}
 #game h1{font-size:28px;line-height:1.25;margin:0;font-weight:800;letter-spacing:.02em}
 #game h2{font-size:13px;margin:0;color:var(--muted);font-weight:700;letter-spacing:.06em;text-transform:none}
@@ -333,7 +335,7 @@ function gameDom(){
   const st=document.createElement("style"); st.textContent=GCSS; document.head.appendChild(st);
   document.documentElement.style.setProperty("--ghud","64px");
   const add=(id,html="")=>{ const e=document.createElement("div"); e.id=id; e.innerHTML=html; document.body.appendChild(e); return e; };
-  add("game",`<div class="wrap" id="gwrap"></div>`); add("gmodal",`<div id="gmbody"></div>`);
+  add("game",`<video id="gbgv" muted playsinline webkit-playsinline preload="auto" aria-hidden="true"></video><div id="gbgsh"></div><div class="wrap" id="gwrap"></div>`); add("gmodal",`<div id="gmbody"></div>`);
   add("ghud"); add("gbot",`<div class="alive" id="galive"></div><div class="gleg">${[["blitz","デュエリスト"],["echo","イニシエーター"],["lock","センチネル"],["haze","スモーク"]].map(([a,n])=>roleDot(a)+n).join("　")}　<b style="color:${CALL_COL}">★</b>IGL</div><div id="gtick"></div><div class="gtoi" id="gTOi"></div><div class="btns"><button id="gAll">全ラウンド見る</button><button id="gSpd"></button><button id="gSkip">結果まで飛ばす</button></div>`);
   const w=document.createElement("div"); w.id="gwait"; $("main").appendChild(w);
   $("gAll").onclick=()=>{ GM.all=!GM.all; hudBtns(); };
@@ -343,8 +345,14 @@ function gameDom(){
   for(const id of ["gplanT","gplanB"]){ const e=document.createElement("div"); e.id=id; e.className="gplan"; $("main").appendChild(e); }
   setInterval(hudTick,120);
 }
+// 育成画面の背景動画（暗くぼかした練習風景。bg/ の4本を順番に流す。ミュート・自動再生・インライン）
+const BG_VIDS=["practice","coach","screen","lounge"]; let bgI=Math.floor(Math.random()*BG_VIDS.length);
+function hubBg(on){ const v=$("gbgv"); if(!v) return; document.body.classList.toggle("ghubbg",!!on&&!v.dataset.bad);
+  if(!on){ v.pause(); return; } if(v.dataset.bad) return;
+  if(!v.dataset.init){ v.dataset.init=1; v.muted=true; v.onended=()=>{ bgI=(bgI+1)%BG_VIDS.length; v.src=`bg/${BG_VIDS[bgI]}.mp4`; v.play().catch(()=>{}); }; v.onerror=()=>{ v.dataset.bad=1; document.body.classList.remove("ghubbg"); }; v.src=`bg/${BG_VIDS[bgI]}.mp4`; }
+  v.play().catch(()=>{}); }
 const show=cls=>{ document.body.classList.remove("gscreen","gmatch"); document.body.classList.add(cls); };
-function screen(html,fit){ show("gscreen"); $("gwrap").classList.toggle("fit",!!fit); $("gwrap").innerHTML=html; $("game").scrollTop=0; }
+function screen(html,fit){ show("gscreen"); hubBg(false); $("gwrap").classList.toggle("fit",!!fit); $("gwrap").innerHTML=html; $("game").scrollTop=0; }
 function modal(html){ $("gmbody").innerHTML=html; $("gmodal").classList.add("open"); }
 function closeModal(){ $("gmodal").classList.remove("open"); }
 
@@ -559,7 +567,7 @@ function hub(delta,msg){
     ${end?`<button class="gbtn pri" id="gGo">試合へ<small>${esc(op.name)} 戦</small></button>`:`<div class="grow2 ghand">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}</b><small>${cardDesc({...c,n:stepsOf(c)})}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>`}
     ${playerRows(G.players,delta)}
     ${(G.bench||[]).length?`<div class="gbench"><span>ベンチ</span>${G.bench.map((p,j)=>`<button data-bj="${j}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")}${roleDot(p.ag)}${esc(p.name)}</button>`).join("")}</div>`:""}
-    <div class="gfoot"><button id="gSnd">音：${G.mute?"OFF":"ON"}</button><button id="gHelp">使い方</button><button id="gTitle">タイトルへ</button></div>`,true);
+    <div class="gfoot"><button id="gSnd">音：${G.mute?"OFF":"ON"}</button><button id="gHelp">使い方</button><button id="gTitle">タイトルへ</button></div>`,true); hubBg(true);
   $("gSnd").onclick=()=>{ G.mute=!G.mute; gsave(); $("gSnd").textContent="音："+(G.mute?"OFF":"ON"); sfx("up"); };
   $("gTitle").onclick=titleScreen; $("gHelp").onclick=()=>tutorial("hub",TUT_HUB); bindTiles(()=>hub(delta,msg)); document.querySelectorAll("[data-bj]").forEach(b=>b.onclick=()=>benchDetail(+b.dataset.bj,()=>hub(delta,msg)));
   const ups=rankUps(), tut=()=>{ if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB); };
