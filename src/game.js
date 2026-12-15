@@ -187,6 +187,16 @@ const _start=start; start=function(){ _start(); gameBoot(); };
 const GCSS=`
 #game{position:fixed;inset:0;z-index:60;background:radial-gradient(120% 80% at 50% 0%,#18223a 0%,#0d0f13 60%);overflow:auto;-webkit-overflow-scrolling:touch;display:none}
 body.gscreen #game{display:block}
+.gtitle-hero{position:relative;margin:-16px -14px 0;flex:1 0 auto;min-height:250px}.gtitle-bg{position:absolute;inset:0;background-size:cover;background-position:50% 35%;animation:gtfade 1.2s ease-out both;-webkit-mask-image:linear-gradient(#000 62%,transparent);mask-image:linear-gradient(#000 62%,transparent)}
+.gtitle-bg::after{content:"";position:absolute;inset:0;background:radial-gradient(70% 45% at 50% 30%,rgba(140,210,255,.22),transparent 70%),linear-gradient(180deg,rgba(7,9,13,.35),rgba(7,9,13,0) 30%,rgba(7,9,13,.55) 75%,rgba(7,9,13,.9))}
+.gtitle-txt{position:absolute;left:0;right:0;bottom:8%;z-index:1;text-align:center}
+.gtitle-sub{font-size:10px;letter-spacing:.42em;color:#9fc8ff;font-weight:700;opacity:.9;animation:gtup .9s .5s ease-out both}
+#game .gtitle-h{font-size:clamp(42px,13vw,68px);font-weight:900;letter-spacing:.04em;line-height:1;margin:6px 0 8px;color:#fff;text-shadow:0 0 18px rgba(140,210,255,.55),0 4px 24px rgba(0,0,0,.8);font-family:"Arial Black","Helvetica Neue",Arial,sans-serif;animation:gtin 1s .3s cubic-bezier(.2,1.2,.3,1) both;background:linear-gradient(100deg,#fff 40%,#cfe9ff 48%,#fff 56%) 200% 0/300% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+#game .gtitle-h{animation:gtin 1s .3s cubic-bezier(.2,1.2,.3,1) both,gtshine 4s 1.6s ease-in-out infinite}
+.gtitle-h i{font-style:normal;-webkit-text-fill-color:var(--acc);color:var(--acc);text-shadow:0 0 16px rgba(245,193,75,.8)}
+.gtitle-jp{font-size:13px;font-weight:700;letter-spacing:.3em;color:#e6edf7;text-shadow:0 2px 10px #000;animation:gtup .9s .8s ease-out both}
+.gtitle-p{color:var(--muted);font-size:12px;line-height:1.6;margin:0;text-align:center}
+@keyframes gtfade{from{opacity:0;transform:scale(1.06)}to{opacity:1;transform:none}}@keyframes gtin{from{opacity:0;letter-spacing:.4em;filter:blur(6px)}to{opacity:1;letter-spacing:.04em;filter:none}}@keyframes gtup{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@keyframes gtshine{0%,60%{background-position:200% 0}100%{background-position:-100% 0}}
 #gbgv,#gbgsh{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;transition:opacity .6s}#gbgv{object-fit:cover;background:#0d0f13}#gbgsh{background:linear-gradient(180deg,rgba(9,11,16,.3),rgba(9,11,16,.12) 45%,rgba(9,11,16,.45))}#game #gwrap{position:relative;z-index:1}
 body.ghubbg #gbgv,body.ghubbg #gbgsh{opacity:1}body.ghubbg #game .gcard,body.ghubbg #game .gtile{background:rgba(22,26,35,.55);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
 #game .wrap{max-width:480px;margin:0 auto;padding:16px 14px calc(28px + env(safe-area-inset-bottom));min-height:100%;display:flex;flex-direction:column;gap:12px}
@@ -388,12 +398,12 @@ function gameBoot(){
     const pre=document.createElement("pre"); pre.id="out"; pre.textContent=JSON.stringify({rating:sum.map(x=>Math.round(x/N*10)/10),turns:turns.map(x=>Math.round(x/N*10)/10),abil:abs/N,sp:sps/N,cond:G.cond}); document.body.appendChild(pre); return; }
   titleScreen();
 }
+const TITLE_IMG="__TITLEIMG__";
 function titleScreen(){
   LASTGR=null;
   const cont=G&&G.phase!=="over"&&G.phase!=="clear";
-  screen(`<div style="flex:1"></div><h2>eスポーツ育成シミュレーション</h2><h1>コーチ・トゥ・ワールド<br><span style="font-size:14px;color:var(--muted);font-weight:600">（仮タイトル）</span></h1>
-    <p style="color:var(--muted)">弱小チームのコーチになり、選手5人を選んで育て、世界大会の優勝を目指します。練習を選び、試合を見守り、要所で作戦を指示してください。1プレイ20〜30分です。</p>
-    <div style="flex:1"></div>
+  screen(`<div class="gtitle-hero"><div class="gtitle-bg" style="background-image:url(${TITLE_IMG})"></div><div class="gtitle-txt"><div class="gtitle-sub">ESPORTS TEAM COACHING SIM</div><h1 class="gtitle-h">THE<i>.</i>COACH</h1><div class="gtitle-jp">弱小チームを、世界一へ。</div></div></div>
+    <p class="gtitle-p">選手5人を選んで育て、試合を見守り、要所で作戦を指示。世界大会の優勝を目指します。</p>
     ${cont?`<button class="gbtn pri" id="gCont">つづきから<small>${esc(G.team)}・${STAGES[G.stage].name}</small></button>`:""}
     <div class="gcard"><h2>チーム名</h2><input type="text" id="gName" maxlength="12" value="${esc(cont?"":(G&&G.team)||"")}" placeholder="例：トウキョウ・ライジング" style="margin-top:6px"></div>
     <button class="gbtn ${cont?"":"pri"}" id="gNew">はじめから</button>`);

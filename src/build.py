@@ -8,7 +8,7 @@ js='\n'.join(parts)
 js=js.replace('__SHEET__','data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==')
 js=js.replace('__MAPIMG_arcade__','data:image/png;base64,'+open(d+'map_arcade.b64').read())
 import base64
-for k,f in [('__FACES1__','faces1.jpg'),('__FACES2__','faces2.jpg'),('__CHARS__','chars.jpg')]:
+for k,f in [('__FACES1__','faces1.jpg'),('__FACES2__','faces2.jpg'),('__CHARS__','chars.jpg'),('__TITLEIMG__','title.jpg')]:
     js=js.replace(k,'data:image/jpeg;base64,'+base64.b64encode(open(d+'../art/'+f,'rb').read()).decode())
 open(out,'w').write(head+'<script>\n{\n'+js+'\n}\n</script>\n</body>\n</html>\n')
 print('built',len(head)+len(js))
