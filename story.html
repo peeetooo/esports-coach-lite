@@ -6290,6 +6290,7 @@ function finishRound(watched){
     if(kl){ const key=(kl.mine?"m":"o")+kl.ag; (GM.kd[key]=GM.kd[key]||{k:0,d:0}).k++; } if(v){ const key=(v.mine?"m":"o")+v.ag; (GM.kd[key]=GM.kd[key]||{k:0,d:0}).d++; } }
   const won=(r.mt.res.win===r.meSide);
   GM.log.push({n:r.mt.n,side:r.meSide,won,why:r.mt.res.why,sc:[myScore(),opScore()],eco:r.eco[r.meSide],plan:(r.meSide==="atk"?ATTACK_PLANS.find(p=>p.id===r.plan.atk):DEF_PLANS.find(p=>p.id===r.plan.def))});
+  if (!won&&GM.orders[r.meSide]) GM.orders[r.meSide]=null; // コーチの指示はラウンドを落としたら終わり（次からは選手におまかせ）
   tick(); hud(); if(watched) endCall(r,won);
   if (!M.over){ if(M.n===12) GM.ask="half";
     else if (GM.to>0&&!GM.skip){ // タイムアウトは自動：ピンチ（3連敗・相手があと1本）とチャンス（自分があと1本・3連取で追い上げ）で、1試合2回まで
@@ -6350,7 +6351,7 @@ function orders(why){
   const seg=(key,opts)=>`<div class="gseg" data-k="${key}">${opts.map(([v,l,s])=>{ const od=odds[key+(v??"")]??=orderOdds(key,v??null); return `<button data-v="${v??""}" class="${(o[key]??"")===(v??"")?"on":""}">${l}${s?`<small>${s}</small>`:""}${stars(od.star)}</button>`; }).join("")}</div>`;
   const ti=why==="half"?null:(GM.toInfo||{kind:"pinch",txt:""}); if(ti) sfx("ban");
   const render=()=>{ modal(`${ti?`<div class="gevh" style="background:${ti.kind==="pinch"?"#d43b46":"#d9a520"}"><i>${ti.kind==="pinch"?"！":"★"}</i>${ti.kind==="pinch"?"ピンチ":"チャンス"}</div>`:""}<h3>${why==="half"?"ハーフタイム":"タイムアウト"}　${myScore()} - ${opScore()}</h3>
-    <p class="muted">${why==="half"?"攻守が入れ替わります。":`<b style="color:var(--text)">${ti.txt}</b>次のラウンドは選手が集中します。`}ここからは<b style="color:var(--text)">${nextSide==="atk"?"攻め":"守り"}</b>なので、${nextSide==="atk"?"攻め方":"守り方"}を決めます。指示は次に変えるまで続きます。★は次のラウンドの取りやすさの目安です。</p>
+    <p class="muted">${why==="half"?"攻守が入れ替わります。":`<b style="color:var(--text)">${ti.txt}</b>次のラウンドは選手が集中します。`}ここからは<b style="color:var(--text)">${nextSide==="atk"?"攻め":"守り"}</b>なので、${nextSide==="atk"?"攻め方":"守り方"}を決めます。指示はラウンドを落とすまで続き、落としたら選手におまかせに戻ります。★は次のラウンドの取りやすさの目安です。</p>
     ${tendency()}
     <div class="gord">${nextSide==="atk"?`<h4>攻め方</h4>${seg("atk",[[null,"おまかせ"],["rush","速攻","一気に入る"],["exec","じっくり","散ってから入る"],["fake","フェイント","逆を見せる"]])}`
     :`<h4>守り方</h4>${seg("def",[[null,"おまかせ"],["std","均等","2人・1人・2人"],["A","Aを厚く","Aに3人"],["B","Bを厚く","Bに3人"]])}`}</div>
