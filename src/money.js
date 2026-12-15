@@ -14,7 +14,7 @@ const FAME_JA=f=>f>=80?"世界的":f>=60?"大人気":f>=40?"人気":f>=20?"注�
 const sponsorAmt=()=>MK.sponsor0+Math.round(MK.sponsorFame*fameOf());
 // ---- 日付：1シーズンは1月に始まり、2か月ごとに試合（9試合で翌年6月まで）。マスに日付をふる ----
 const MATCH_MON=2;
-const seasonY=()=>2026+(G.year||1);
+const seasonY=()=>2027+2*((G.year||1)-1); // 1シーズン1年半＋オフ半年で、次のシーズンは2年後の1月から
 function boardDates(){ const m=(G.stage*3+G.mi)*MATCH_MON, s=new Date(seasonY(),m,1), e=new Date(seasonY(),m+MATCH_MON,0), days=Math.round((e-s)/864e5);
   return Array.from({length:BOARD_N},(_,i)=>new Date(seasonY(),m,1+Math.round((i+1)/BOARD_N*days))); }
 const startDate=()=>new Date(seasonY(),(G.stage*3+G.mi)*MATCH_MON,1);
