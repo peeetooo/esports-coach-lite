@@ -187,7 +187,7 @@ function tutorial(key,steps,done){
 }
 const TUT_HUB=[{t:"ここは育成の画面です",d:"試合と試合の間に、カードで選手を鍛えます。順番に見ていきましょう。"},
   {sel:".gtop",t:"チームと総合力",d:"右のアルファベットがチームの総合力です。F から SS まであり、A+ のように ＋ と − が付きます。丸は今の大会の勝ち負けです。"},
-  {sel:".gmoneyb",t:"チームのお金",d:"1試合が1か月です。試合のあとに、その月の収支（給料・スポンサー料・賞金）が出ます。赤字になると練習の伸びが半分になります。タップすると投資（デバイス、ゲーミングハウス、ブートキャンプ）ができます。"},
+  {sel:".gmoneyb",t:"チームのお金",d:"試合は2か月に1回です。毎月末に、その月の収支（給料・スポンサー料・賞金）が出ます。赤字になると練習の伸びが半分になります。タップすると投資（デバイス、ゲーミングハウス、ブートキャンプ）ができます。"},
   {sel:".gbars",t:"体調と雰囲気",d:"体調は練習で減り、休養で戻ります。70を下回ると試合で動きが鈍ります。雰囲気は勝敗や出来事で変わり、良いと試合で粘り強くなります。"},
   {sel:".gbd",t:"試合までの道のり",d:"右端の「試」に着くと試合です。↑は成長、♪はリフレッシュ、！はトラブル、？は出来事、★は特訓（特殊能力を覚える）のマスです。探はスカウト、¥は資金調達（赤字の時に増える）です。"},
   {sel:".ghand",t:"カードを1枚選ぶ",d:"選んだ練習をして、大きい数字の分だけ進みます。数字が大きいほど効果（↑の数）も大きく、小さいほど試合までの回数が増えます。下の色は止まるマスです。配信や広告撮影などの案件カードは、練習の代わりにお金と人気を稼ぎます。"},
@@ -391,6 +391,8 @@ body.gmatch #gbot{display:flex}
 .gtile .g4 .up{animation:gflash 1.2s ease-out}.gtile .abn{position:absolute;top:3px;right:4px;font-size:9px;font-weight:800;display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
 .gbars{grid-template-columns:1fr 1fr auto}.gmoneyb{background:#2a2410;border:1px solid #6b5520;color:#ffd36b;border-radius:8px;font-size:11px;font-weight:800;padding:2px 8px;min-height:0;line-height:1.2}.gmoneyb.red{background:#3a1416;border-color:#a33;color:#ff6b6b}.gmoneyb i{display:block;font-style:normal;font-size:9px;color:#ffb14a}
 .gmoney td{font-size:13px}.gmoney .gsum td{border-top:1px solid #333a48;font-weight:800}.ginv{display:flex;flex-direction:column;gap:4px}.ginv small{color:var(--muted);font-size:12px}.ginv button{margin-top:4px}.gbtn[disabled]{opacity:.4}
+.gdates{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:3px}.gdates span{text-align:center;font-size:9px;color:var(--muted);line-height:1.1;white-space:nowrap}.gdates span.m{color:#ffd36b;font-weight:800}
+.gslui{background:#0b0f16;border:1px solid #2a3140;border-radius:10px;padding:8px;margin:8px 0;pointer-events:none}.gslui .gbtn{margin:4px 0}.gslui .ginv{margin:4px 0}.gslui .gboard{margin-top:2px}
 .gfoot{display:flex;justify-content:center;gap:18px}.gfoot button{background:none;border:none;color:var(--muted);font-size:12px;padding:2px 8px;min-height:0;height:auto;line-height:1.3}.fit .gfoot{margin-bottom:-4px}
 .gdet{display:grid;gap:6px}.gdet>div{display:grid;grid-template-columns:70px 34px 1fr;align-items:center;gap:8px;font-size:13px}.gdet .gr{font-size:16px}
 .gvs .pw .gr{font-size:30px}.gcand u .gr{font-size:24px}.gcand .gst .gr{font-size:14px}
@@ -573,7 +575,7 @@ let AUTO=false; // 検査用：選択肢を自動で選び、画面を描かな�
 const wpick=w=>{ let x=Math.random()*w.reduce((a,e)=>a+e[1],0); for(const e of w){ x-=e[1]; if(x<=0) return e[0]; } return w[0][0]; };
 const drawCard=()=>({k:wpick(CARD_W.concat(JOB_W.map(([k,w])=>[k,w*(G&&G.money<0?3:1)]))),n:rnd(1,4)});
 function newBoard(atEnd){ G.board=Array.from({length:BOARD_N},(_,i)=>i===BOARD_N-1?"match":wpick(SQ_W)); if(!G.board.includes("sp")&&Math.random()<0.5) G.board[rnd(2,BOARD_N-2)]="sp"; if(G.money!=null) moneyBoard();
-  G.pos=atEnd?BOARD_N-1:-1; G.hand=(G.hand&&G.hand.length===4)?G.hand:[0,1,2,3].map(drawCard); }
+  G.pos=atEnd?BOARD_N-1:-1; G.midPaid=!!atEnd; G.hand=(G.hand&&G.hand.length===4)?G.hand:[0,1,2,3].map(drawCard); }
 const formOf=p=>clamp(p.form||0,-2,2);
 const addForm=(i,v)=>{ const p=G.players[i]; p.form=clamp(formOf(p)+v,-2,2); };
 const addCond=v=>{ G.cond=clamp(G.cond+v,0,100); };
@@ -702,17 +704,19 @@ function offseason(){ G.bench=G.bench||[]; moneyInit();
 const bindTiles=back=>document.querySelectorAll(".gtile").forEach(b=>b.onclick=()=>playerDetail(+b.dataset.pi,back));
 const upTxt=(v,n)=>{ const x=v*CARD_M[n]; return x<1.5?"↑":x<3?"↑↑":x<5?"↑↑↑":"↑↑↑↑"; };
 function hub(delta,msg){
-  G.phase="hub"; moneyInit(); if(!G.board) newBoard(); gsave(); if(AUTO) return;
+  G.phase="hub"; moneyInit(); if(!G.board) newBoard();
+  if (!G.midPaid&&G.pos>=midIdx()){ G.midPaid=true; gsave(); return monthEnd(()=>hub(delta,msg),true); } // 試合の間の月末
+  gsave(); if(AUTO) return;
   if (G.sq){ const k=G.sq; return storyThen(k,()=>{ G.sq=null; gsave(); hub(delta,msg); }); } // 試合のあとなどに予約したストーリーを先に流す
   const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), end=G.pos>=BOARD_N-1;
   const dots=[0,1,2].map(i=>`<i class="${G.rec[i]==="w"?"w":G.rec[i]==="l"?"l":i===G.mi?"now":""}"></i>`).join("");
   const land=n=>G.board[Math.min(BOARD_N-1,G.pos+n)];
-  screen(`<div class="gtop"><b>${esc(G.team)}</b><span class="gtg">${G.year||1}年目 ${monthOf()}月　総合 ${grHtml(avgOf(G.players))}</span><span class="gdots">${dots}</span></div>
+  screen(`<div class="gtop"><b>${esc(G.team)}</b><span class="gtg">${G.year||1}年目 ${mdTxt(dateOfPos())}　総合 ${grHtml(avgOf(G.players))}</span><span class="gdots">${dots}</span></div>
     <div class="gsub">${st.name} ${st.ko?KO_ROUND[G.mi]+"（負けたら敗退）":`第${G.mi+1}戦（3戦中2勝で突破）`}　次の相手：<b>${esc(op.name)}</b></div>
     <div class="grow2 gbars"><div class="gcond ${condCls(G.cond)}">体調<span class="gbar"><i style="width:${G.cond}%"></i></span><span>${G.cond}</span></div>
       <div class="gcond ${condCls(moodOf()+10)}">雰囲気<span class="gbar"><i style="width:${moodOf()}%"></i></span><span>${MOOD_JA(moodOf())}</span></div><button class="gmoneyb ${isRed()?"red":""}" id="gInv">${yen(G.money)}${G.camp?"<i>合宿中</i>":""}</button></div>
     <div class="gcard gbd"><div class="gptr">${G.pos<0?`<b style="grid-column:1/5;justify-self:start">▶ ここからスタート</b>`:`<b style="grid-column:${G.pos+1}">今ここ<br>▼</b>`}</div>
-      <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div></div>
+      <div class="gboard">${G.board.map((t,i)=>`<i class="${i<G.pos?"past":i===G.pos?"now":""} ${t}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div>${datesRow()}</div>
     <div class="gcard glog gmsg">${msg||(end?"試合の日です。準備はいいですか？":"カードを1枚選んでください。選んだ練習をして、数字の分だけ進みます。")}</div>
     ${end?`<button class="gbtn pri" id="gGo">試合へ<small>${esc(op.name)} 戦</small></button>`:`<div class="grow2 ghand">${G.hand.map((c,i)=>{ const t=land(c.n); return `<button class="gbtn sm gcardbtn" data-card="${i}"><u>${c.n}</u><b>${CARDS[c.k].n}</b><small>${cardDesc({...c,n:stepsOf(c)})}</small><em style="background:${SQ[t].c};${t==="match"?"color:#111":""}">→ ${SQ[t].n}</em></button>`; }).join("")}</div>`}
     ${playerRows(G.players,delta)}
@@ -721,7 +725,7 @@ function hub(delta,msg){
   $("gSnd").onclick=()=>{ G.mute=!G.mute; gsave(); $("gSnd").textContent="音："+(G.mute?"OFF":"ON"); sfx("up"); };
   $("gInv").onclick=$("gInv2").onclick=()=>investView(()=>hub(delta,msg));
   $("gTitle").onclick=titleScreen; $("gHelp").onclick=()=>tutorial("hub",TUT_HUB); bindTiles(()=>hub(delta,msg)); document.querySelectorAll("[data-bj]").forEach(b=>b.onclick=()=>benchDetail(+b.dataset.bj,()=>hub(delta,msg)));
-  const ups=rankUps(), tut=()=>{ if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB); };
+  const ups=rankUps(), tut=()=>{ if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB,()=>moneyGuide()); else if (!(G.tut&&G.tut.money)) moneyGuide(); };
   const abs=()=>abChain(any=>{ if(any) hub(delta,msg); else tut(); });
   if (ups.length) rankFx(ups,abs); else abs();
   if (end) $("gGo").onclick=preMatch; else document.querySelectorAll("[data-card]").forEach(b=>b.onclick=()=>playCard(+b.dataset.card));
@@ -790,7 +794,7 @@ function cardFx(c,from,to,t,done,eff){
   const timers=[], T=(f,ms)=>timers.push(setTimeout(f,ms)); let fin=false;
   const end=()=>{ if(fin) return; fin=true; timers.forEach(clearTimeout); e.classList.remove("on"); e.onclick=null; done(); };
   e.innerHTML=`<div class="fxc"><u>${c.n}</u><b>${CARDS[c.k].n}</b>${eff<c.n?`<i class="gmul">${eff}マスで試合の日 → 効果 ×${CARD_M[eff]}</i>`:c.n>1?`<i class="gmul">効果 ×${CARD_M[c.n]}</i>`:""}</div>
-    <div class="gboard fxb">${G.board.map((x,i)=>`<i class="${i<=from?"past":""} ${x}" data-q="${i}" style="background:${SQ[x].c}">${SQ[x].i}</i>`).join("")}</div>
+    <div class="gboard fxb">${G.board.map((x,i)=>`<i class="${i<=from?"past":""} ${x}" data-q="${i}" style="background:${SQ[x].c}">${SQ[x].i}</i>`).join("")}</div>${datesRow()}
     <div class="fxs" id="gfxs"></div><small>タップで飛ばす</small>`;
   e.classList.add("on"); e.onclick=end; sfx("tap");
   const sq=i=>e.querySelector(`[data-q="${i}"]`); let at=from;
