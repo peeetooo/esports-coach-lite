@@ -5836,7 +5836,7 @@ body.gmatch #gbot{display:flex}
 .gtoi{font-size:11px;color:var(--muted);text-align:center;flex:none}.gtoi b{color:var(--acc);font-size:13px}#gbot .btns{grid-template-columns:1fr 1fr 1fr}
 .gbench{display:flex;align-items:center;gap:6px;overflow-x:auto;flex:none}.gbench>span{font-size:10px;font-weight:800;color:var(--muted);flex:none}.gbench button{display:flex;align-items:center;gap:3px;flex:none;padding:2px 8px 2px 2px;border-radius:999px;border:1px solid var(--line);background:#161a23;color:var(--text);font-size:11px;font-weight:700}.gbench .gface{width:24px;height:24px}
 .gtile .ct{position:absolute;top:3px;left:4px;font-size:8px;font-weight:800;color:#ff9d3c}
-.gcand{flex:none}.gcand.cmp{padding:7px 10px;gap:4px}.gcand.cmp .gface{width:32px;height:32px;border-width:2px}.gcand.cmp b{font-size:15px}.gcand.sel{border-color:var(--acc);background:#2a2412}.gcand u{min-width:44px;text-align:right;font-size:14px;font-weight:800;color:var(--acc)}
+.gcand{flex:none}.gcand.cmp{padding:7px 10px;gap:4px}.gcand.cmp .gface{width:32px;height:32px;border-width:2px}.gcand.cmp b{font-size:15px}.gcand.sel{border-color:var(--acc);background:#2a2412}.gsame{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gsame .gr{font-size:12px!important}.gtm{background:#1f2430;border:1px solid var(--line);border-radius:12px}.gcand u{min-width:44px;text-align:right;font-size:14px;font-weight:800;color:var(--acc)}
 #gcalls{position:absolute;left:4px;right:4px;bottom:3px;z-index:5;display:flex;flex-direction:column;align-items:flex-start;gap:3px;pointer-events:none}
 .gcall{display:flex;align-items:center;gap:6px;max-width:100%;box-sizing:border-box;background:rgba(13,16,22,.82);border-left:4px solid ${MY_TEAMC};border-radius:6px 14px 14px 6px;padding:2px 10px 2px 4px;font-size:12px;font-weight:700;line-height:1.25;color:#eef2f8;animation:gcin .3s cubic-bezier(.2,.9,.3,1.15);transition:opacity .35s}
 .gcall .gface{width:22px;height:22px;border-width:2px}.gcall b{color:#bfe0ff;font-size:11px;flex:none}.gcall.out{opacity:0}
@@ -6080,6 +6080,14 @@ function genPlayer(ag,base,usedN,usedF){ const bonus={blitz:{aim:8},echo:{sense:
   const p={ag,name,face:{s:2,i:fi},ch:MY_CH[ag],c:2,per:pick(Object.keys(PERS)),form:0,ab:[]}; for(const [k] of STATS) p[k]=clamp(Math.round(base+rnd(-3,3)+(bonus[ag][k]||0)+(ty.m[k]||0)-3),5,95); return p; }
 function seasonEnd(){ // 敗退した時に1回だけ：契約を1年進める
   for(const p of roster()) p.c=(p.c??2)-1; G.off={step:"renew",keep:[]}; G.phase="off"; gsave(); }
+// 今いるメンバーの能力（年の終わりの契約更新とトライアウトで、候補と見比べるため）
+const sameRoleTxt=p=>{ const m=roster().filter(q=>ROLE_JA[q.ag]===ROLE_JA[p.ag]); return `<small class="gsame">今の${ROLE_JA[p.ag]}：${m.length?m.map(q=>`${esc(q.name)} ${grHtml(rating(q))}`).join("、"):"いない"}</small>`; };
+function teamView(back){ const O=G.off||{}, row=(p,tag)=>`<div class="gcand cmp gtm"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}${tag}</em>${(p.sp||[]).length?`<em style="color:${AB_COL[2]}">✦${p.sp.length}</em>`:""}${(p.ab||[]).length?`<em style="color:${AB_COL[1]}">◆${p.ab.length}</em>`:""}</span><u>${grHtml(rating(p))}</u></span>${stLine(p)}</div>`,
+    cTag=p=>p.c<=0?((O.keep||[]).includes(p.name)?"・更新する":"・契約切れ"):`・契約あと${p.c}年`;
+  modal(`<h3>今のメンバー</h3><p class="muted">チーム総合 ${grHtml(avgOf(G.players.filter(Boolean)))}　右の大きな文字は各選手の総合です。</p>
+    ${G.players.filter(Boolean).map(p=>row(p,cTag(p))).join("")}${(G.bench||[]).map(p=>row(p,"・ベンチ"+cTag(p))).join("")}
+    <button class="gbtn sm pri" id="mNo">閉じる</button>`);
+  $("mNo").onclick=closeModal; }
 function offseason(){ G.bench=G.bench||[];
   const O=G.off||(G.off={step:"renew",keep:[]}), exp=roster().filter(p=>p.c<=0), yr=G.year||1;
   if (O.step==="renew"){
@@ -6087,7 +6095,7 @@ function offseason(){ G.bench=G.bench||[];
     const draw=()=>{ screen(`<div class="gtop"><b>契約の更新</b><span>${yr}年目の終わり</span></div>
       <div class="gcard"><p>2年契約が切れた選手が ${exp.length} 人います。更新できるのは<b>2人まで</b>です。残す選手を選んでください。選ばなかった選手はチームを離れます。</p></div>
       ${exp.map((p,n)=>`<button class="gbtn gcand cmp ${O.keep.includes(p.name)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}${G.bench.includes(p)?"・ベンチ":""}</em>${(p.sp||[]).length?`<em style="color:${AB_COL[2]}">✦${p.sp.length}</em>`:""}${(p.ab||[]).length?`<em style="color:${AB_COL[1]}">◆${p.ab.length}</em>`:""}</span><u>${O.keep.includes(p.name)?"残す":grHtml(rating(p))}</u></span>${stLine(p)}</button>`).join("")}
-      <div style="flex:1"></div><button class="gbtn pri" id="gNext">これで決める（${O.keep.length} / 2人 更新）</button>`,true);
+      <div style="flex:1"></div><button class="gbtn sm" id="gTeam">今のメンバーの能力を見る</button><button class="gbtn pri" id="gNext">これで決める（${O.keep.length} / 2人 更新）</button>`,true); $("gTeam").onclick=()=>teamView();
       document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const nm0=exp[+b.dataset.i].name, k=O.keep.indexOf(nm0); if(k>=0) O.keep.splice(k,1); else if(O.keep.length<2) O.keep.push(nm0); gsave(); draw(); });
       $("gNext").onclick=()=>{ const left=[]; for(const p of exp){ if(O.keep.includes(p.name)) p.c=2; else left.push(p.name); }
         G.players=G.players.map(p=>p&&p.c<=0?null:p); G.bench=G.bench.filter(p=>p.c>0); O.left=left; O.step="scout"; gsave(); offseason(); }; };
@@ -6096,11 +6104,11 @@ function offseason(){ G.bench=G.bench||[];
     if (!O.cands){ const usedN=new Set(roster().map(p=>p.name)), usedF=new Set(roster().map(p=>p.face.i)), holes=AGK.filter((a,i)=>!G.players[i]), base=avgOf(roster().length?roster():[{aim:40,sense:40,skill:40,mental:40}]);
       const ags=holes.slice(0,4); while(ags.length<4) ags.push(pick(AGK)); O.cands=ags.map((ag,n)=>{ const star=n===3||Math.random()<0.15; const p=genPlayer(ag,base+(star?6:rnd(-5,1)),usedN,usedF); p.star=star; return p; }); O.pick=[]; gsave(); }
     const room=8-roster().length, max=Math.min(2,room);
-    const draw=()=>{ screen(`<div class="gtop"><b>スカウト</b><span>${yr+1}年目に向けて</span></div>
-      <div class="gcard"><p>${O.left&&O.left.length?`${O.left.map(esc).join("、")} がチームを離れました。`:""}今年のスカウト候補です。<b>${max}人まで</b>2年契約で獲得できます。同じロールの選手がもういる時はベンチに入ります（チームは8人まで）。</p></div>
-      ${O.cands.map((p,n)=>`<button class="gbtn gcand cmp ${O.pick.includes(n)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}・${PERS[p.per].n}</em>${p.star?`<em>逸材</em>`:""}</span><u>${O.pick.includes(n)?"獲得":grHtml(rating(p))}</u></span>${stLine(p)}</button>`).join("")}
-      <div style="flex:1"></div><button class="gbtn pri" id="gNext">${O.pick.length?`${O.pick.length}人を獲得して次の年へ`:"誰も獲得せず次の年へ"}</button>`,true);
-      document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const n=+b.dataset.i, k=O.pick.indexOf(n); if(k>=0) O.pick.splice(k,1); else if(O.pick.length<max) O.pick.push(n); gsave(); draw(); });
+    const draw=()=>{ screen(`<div class="gtop"><b>トライアウト</b><span>${yr+1}年目に向けて</span></div>
+      <div class="gcard"><p>${O.left&&O.left.length?`${O.left.map(esc).join("、")} が離れました。`:""}<b>${max}人まで</b>獲得できます（2年契約）。同じロールがいればベンチへ（8人まで）。</p></div>
+      ${O.cands.map((p,n)=>`<button class="gbtn gcand cmp ${O.pick.includes(n)?"sel":""}" data-i="${n}"><span class="who">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span><b>${esc(p.name)}</b><em style="color:#9fd0ff">${ROLE_JA[p.ag]}・${PERS[p.per].n}</em>${p.star?`<em>逸材</em>`:""}</span><u>${O.pick.includes(n)?"獲得":grHtml(rating(p))}</u></span>${stLine(p)}${sameRoleTxt(p)}</button>`).join("")}
+      <div style="flex:1"></div><div style="display:flex;gap:8px"><button class="gbtn sm" id="gTeam" style="flex:0 0 38%">今のメンバー<small>能力を見る</small></button><button class="gbtn pri" id="gNext" style="flex:1">${O.pick.length?`${O.pick.length}人を獲得して次の年へ`:"誰も獲得せず次の年へ"}</button></div>`,true);
+      $("gTeam").onclick=()=>teamView(); document.querySelectorAll(".gcand").forEach(b=>b.onclick=()=>{ const n=+b.dataset.i, k=O.pick.indexOf(n); if(k>=0) O.pick.splice(k,1); else if(O.pick.length<max) O.pick.push(n); gsave(); draw(); });
       $("gNext").onclick=()=>{ const notes=[];
         for(const n of O.pick){ const p=O.cands[n]; delete p.star; let slot=AGK.findIndex((a,i)=>!G.players[i]&&a===p.ag); if(slot<0) slot=AGK.findIndex((a,i)=>!G.players[i]&&ROLE_JA[a]===ROLE_JA[p.ag]);
           if(slot>=0){ p.ag=AGK[slot]; G.players[slot]=p; notes.push(`${esc(p.name)} が加入しました。`); } else { G.bench.push(p); notes.push(`${esc(p.name)} が加入しました（ベンチ）。`); } }
@@ -6423,7 +6431,7 @@ function afterMatch(){
     <p class="gcenter">${esc(G.team)} の今年の挑戦は、${st.sub}${st.ko?"の"+KO_ROUND[G.mi]:""}で終わりました。<br>でも、チームは続きます。来年こそ世界一へ。</p>
     ${playerRows(G.players)}
     <div class="gcard glog">今年の戦績：${G.hist.filter(h=>(h.y||1)===(G.year||1)&&h.win).length}勝 ${G.hist.filter(h=>(h.y||1)===(G.year||1)&&!h.win).length}敗</div>
-    <div style="flex:1"></div><button class="gbtn pri" id="gNext">契約とスカウトへ</button>`,true);
+    <div style="flex:1"></div><button class="gbtn pri" id="gNext">契約とトライアウトへ</button>`,true);
   $("gNext").onclick=()=>storyThen("lose",offseason);
 }
 
