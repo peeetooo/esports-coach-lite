@@ -5514,10 +5514,25 @@ function prologue(){
     {h:`${tm} 代表より`,b:`「はじめまして。${tm} というチームを運営している者です。<br><br>うちは国内大会でも勝てない、無名のチームです。それでも選手たちは、本気で世界を目指しています。<br><br>あの決勝を戦ったあなたに、コーチをお願いできないでしょうか。」`,mail:1,btn:"引き受ける"},
     {h:"",b:`あの舞台に、忘れ物がある。<br><br>今度はコーチとして、${tm} と世界一を取りにいく。`,btn:"チームに合流する"}];
   let i=0; G.phase="prologue"; gsave();
-  const fin=()=>{ G.phase="draft"; gsave(); draftScreen(); };
+  const fin=()=>teamIntro();
   const show=()=>{ const x=P[i];
     screen(`<div class="gpro${x.mail?" mail":""}" id="gPro"><div class="in">${x.h?`<h2>${x.h}</h2>`:""}${x.big?`<div class="big">${x.big}</div>`:""}<p>${x.b}</p></div></div>
       <button class="gbtn ${x.btn?"pri":""}" id="gNext">${x.btn||"次へ"}</button><button class="gbtn sm" id="gSkipP" style="background:none;border:none;color:var(--muted)">プロローグを飛ばす</button>`);
+    $("gNext").onclick=()=>{ i++; if(i>=P.length) fin(); else show(); }; $("gSkipP").onclick=fin; };
+  show();
+}
+// ---- 導入：チームに合流し、代表から事情を聞いてトライアウト（選手獲得）へ ----
+function teamIntro(){
+  const tm=esc(G.team), P=[
+    {h:"チームハウス",b:`${tm} の練習部屋。<br>モニターと机が5つ並んでいるのに、<br>座っているのは代表1人だけだった。`},
+    {h:"代表",b:"「来てくれて、本当にありがとうございます。<br><br>……正直に言います。先月、選手が全員ほかのチームに移ってしまいました。」",talk:1},
+    {h:"代表",b:"「残ったのは、この部屋と少しの資金だけです。<br><br>でも、トライアウトの募集に、世界を目指したいという選手たちが来てくれました。」",talk:1},
+    {h:"代表",b:"「ロールごとに候補が3人ずついます。<br>誰を取るかは、コーチの目で決めてください。<br><br>5人そろったら、国内大会に向けて練習開始です。」",talk:1,btn:"トライアウトを始める"}];
+  let i=0; G.phase="intro"; gsave();
+  const fin=()=>{ G.phase="draft"; gsave(); draftScreen(); };
+  const show=()=>{ const x=P[i];
+    screen(`<div class="gpro${x.talk?" mail":""}" id="gPro"><div class="in">${x.h?`<h2>${x.h}</h2>`:""}<p>${x.b}</p></div></div>
+      <button class="gbtn ${x.btn?"pri":""}" id="gNext">${x.btn||"次へ"}</button><button class="gbtn sm" id="gSkipP" style="background:none;border:none;color:var(--muted)">トライアウトへ進む</button>`);
     $("gNext").onclick=()=>{ i++; if(i>=P.length) fin(); else show(); }; $("gSkipP").onclick=fin; };
   show();
 }
@@ -5547,7 +5562,7 @@ function draftScreen(){
   const n=G.players.length;
   if (n>=5||!G.draft){ delete G.draft; G.igl=null; iglIdx(); return hub(null,`5人がそろいました。IGLは立ち回りがいちばん高い <b>${esc(G.players[G.igl].name)}</b> に任せています。選手をタップすると変更できます。`); }
   G.phase="draft"; gsave(); const ag=AGK[n], same=AGK.slice(0,n).filter(a=>ROLE_JA[a]===ROLE_JA[ag]).length;
-  screen(`<div class="gtop"><b>選手の獲得</b><span>${n+1} / 5人目</span></div>
+  screen(`<div class="gtop"><b>トライアウト</b><span>${n+1} / 5人目</span></div>
     <div class="gcard"><p>${roleChip(ag)}　${ROLE_JA[ag]}${same?"（2人目）":""}を1人選んでください。</p>
       <p class="glog" style="margin-top:4px">実力は近いので、能力の形と性格で選びます。契約は2年です。</p>
       ${n?`<div class="glineup" style="margin-top:8px">${G.players.map(p=>faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"s")).join("")}</div>`:""}</div>
@@ -5832,7 +5847,7 @@ function titleScreen(){
     ${cont?`<button class="gbtn pri" id="gCont">つづきから<small>${esc(G.team)}・${STAGES[G.stage].name}</small></button>`:""}
     <div class="gcard"><h2>チーム名</h2><input type="text" id="gName" maxlength="12" value="${esc(cont?"":(G&&G.team)||"")}" placeholder="例：トウキョウ・ライジング" style="margin-top:6px"></div>
     <button class="gbtn ${cont?"":"pri"}" id="gNew">はじめから</button>`);
-  if (cont) $("gCont").onclick=()=>G.phase==="prologue"?prologue():G.phase==="draft"?draftScreen():G.phase==="off"?offseason():hub();
+  if (cont) $("gCont").onclick=()=>G.phase==="prologue"?prologue():G.phase==="intro"?teamIntro():G.phase==="draft"?draftScreen():G.phase==="off"?offseason():hub();
   $("gNew").onclick=()=>{ const go=()=>{ newGame(($("gName").value||"").trim()); closeModal(); prologue(); };
     if (cont) { modal(`<h3>はじめから遊びますか？</h3><p>今の進行状況は消えます。</p><div class="grow2"><button class="gbtn" id="mNo">やめる</button><button class="gbtn pri" id="mYes">はじめから</button></div>`); const nm=($("gName").value||"").trim(); $("mNo").onclick=closeModal; $("mYes").onclick=()=>{ newGame(nm); closeModal(); prologue(); }; }
     else go(); };
