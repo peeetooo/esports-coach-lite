@@ -346,7 +346,7 @@ function gameDom(){
   setInterval(hudTick,120);
 }
 // 育成画面の背景動画（暗くぼかした練習風景。ミュート・自動再生・インライン）。今いるマスの種類に合う動画を流し、終わったら同じ種類の次の動画へ
-const BG_BY={start:["practice","coach"],none:["practice","screen"],plus:["practice","screen"],cond:["lounge"],minus:["practice"],event:["lounge","screen"],sp:["coach"],match:["screen","coach"]};
+const BG_BY={start:["practice","coach"],none:["practice","screen"],plus:["practice","screen"],cond:["lounge"],minus:["trouble"],event:["event"],sp:["coach"],match:["match"]};
 const BG_BAD=new Set(); let bgKey="", bgI=0;
 function hubBg(on,key){ const v=$("gbgv"); if(!v) return;
   if(!on){ document.body.classList.remove("ghubbg"); v.pause(); return; }
