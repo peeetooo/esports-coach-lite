@@ -41,7 +41,8 @@ const growAmt=v=>{ const x=v*GK.grow, f=Math.floor(x+1e-9); return f+(Math.rando
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-const gsave=()=>LS(GKEY,G);
+let REEL=false; // ストーリーだけを見るモード（セーブしない）
+const gsave=()=>{ if(!REEL) LS(GKEY,G); };
 // 総合力：試合の強さに効く重みで4つの能力をまとめた値（エイム4・立ち回り2.5・スキル2・メンタル1.5）
 const rating=p=>0.4*p.aim+0.25*p.sense+0.2*p.skill+0.15*p.mental;
 // 能力は数字ではなく SS〜F の段階で見せる（10刻みで1段階、その中を −・無印・＋ の3つに分ける）
@@ -77,39 +78,101 @@ function newGame(teamName){
   G={v:1,team:teamName||"マイチーム",players:[],draft:cands,cond:80,stage:0,mi:0,rec:[],pl:2,retry:0,year:1,bench:[],phase:"draft",hist:[]};
   gsave();
 }
-// ---- プロローグ：選手として世界大会の決勝で負け、数年後に弱小チームからコーチを頼まれる ----
-function prologue(){
-  const tm=esc(G.team), P=[
-    {h:"ワールドファイナル 決勝",b:"最終マップ、スコアは 12 - 12。<br>次の1ラウンドを取ったほうが、世界一。"},
+// ===== ストーリー =====
+// 1つの場面＝数ページ。ページは {h:見出し, b:本文, img:"story/〇〇.jpg の〇〇", who:話し手の選手, mail/talk:枠つき, big:大きい数字, btn:ボタンの文字}
+// 画像は story/<img>.jpg を置けば出る（無ければ文字だけ）。見た場面は G.story に記録して、二度は出さない
+const seenStory=k=>!!(G.story&&G.story[k]);
+function storyPages(P,skipTxt,fin,key){
+  let i=0; const done=()=>{ if(key){ (G.story=G.story||{})[key]=1; gsave(); } fin(); };
+  const show=()=>{ const x=P[i], wh=x.who?`<span class="gwho">${faceTok(x.who.face,x.who.col||ROLE_COL[CHAR_OF[x.who.ag]]||MY_TEAMC,"m")}<b>${esc(x.who.name)}</b></span>`:"";
+    screen(`${x.img?`<img class="gstimg" src="story/${x.img}.jpg" alt="" onerror="this.remove()">`:""}<div class="gpro${x.mail||x.talk||x.who?" mail":""}" id="gPro"><div class="in">${wh||(x.h?`<h2>${x.h}</h2>`:"")}${x.big?`<div class="big">${x.big}</div>`:""}<p>${x.b}</p></div></div>
+      <button class="gbtn ${x.btn?"pri":""}" id="gNext">${x.btn||"次へ"}</button><button class="gbtn sm" id="gSkipP" style="background:none;border:none;color:var(--muted)">${skipTxt||"飛ばす"}</button>`);
+    $("gNext").onclick=()=>{ i++; if(i>=P.length) done(); else show(); }; $("gSkipP").onclick=done; };
+  show();
+}
+// 登場人物：チームの選手（IGL、性格で選ぶ）と、3年前の決勝であなたを倒したライバル（LAスターダストのデュエリスト）
+const stIgl=()=>G.players[iglIdx()];
+const stPer=(...ks)=>{ for(const k of ks){ const p=G.players.find(q=>q&&q.per===k); if(p) return p; } return G.players.find(Boolean); };
+const stRival=()=>{ const p=oppTeam(2,2).players[0]; return {name:p.name,face:p.face,col:OP_TEAMC}; };
+const PREZ="代表";
+function prologue(){ G.phase="prologue"; gsave(); storyPages(PRO_P(),"プロローグを飛ばす",teamIntro); }
+function PRO_P(){
+  const tm=esc(G.team); return [
+    {img:"pro_final",h:"ワールドファイナル 決勝",b:"相手はLAスターダスト。<br>最終マップ、スコアは 12 - 12。<br>次の1ラウンドを取ったほうが、世界一。"},
     {h:"最終ラウンド",b:"味方は全員倒れ、残っているのはあなた1人。<br>相手は2人。ボムはもう設置されている。"},
-    {h:"",b:"1人目を倒した。<br>振り向いて、2人目に照準を合わせる。<br><br>あと1発が、届かなかった。",big:"12 - 13"},
+    {img:"pro_clutch",h:"",b:"1人目を倒した。<br>振り向いて、2人目に照準を合わせる。<br><br>あと1発が、届かなかった。",big:"12 - 13"},
     {h:"",b:"世界一まで、あと1ラウンドだった。<br><br>その日を最後に、あなたは選手を引退した。"},
-    {h:"3年後",b:"1通のメッセージが届いた。"},
+    {img:"pro_phone",h:"3年後",b:"1通のメッセージが届いた。"},
     {h:`${tm} 代表より`,b:`「はじめまして。${tm} というチームを運営している者です。<br><br>うちは国内大会でも勝てない、無名のチームです。それでも選手たちは、本気で世界を目指しています。<br><br>あの決勝を戦ったあなたに、コーチをお願いできないでしょうか。」`,mail:1,btn:"引き受ける"},
     {h:"",b:`あの舞台に、忘れ物がある。<br><br>今度はコーチとして、${tm} と世界一を取りにいく。`,btn:"チームに合流する"}];
-  let i=0; G.phase="prologue"; gsave();
-  const fin=()=>teamIntro();
-  const show=()=>{ const x=P[i];
-    screen(`<div class="gpro${x.mail?" mail":""}" id="gPro"><div class="in">${x.h?`<h2>${x.h}</h2>`:""}${x.big?`<div class="big">${x.big}</div>`:""}<p>${x.b}</p></div></div>
-      <button class="gbtn ${x.btn?"pri":""}" id="gNext">${x.btn||"次へ"}</button><button class="gbtn sm" id="gSkipP" style="background:none;border:none;color:var(--muted)">プロローグを飛ばす</button>`);
-    $("gNext").onclick=()=>{ i++; if(i>=P.length) fin(); else show(); }; $("gSkipP").onclick=fin; };
-  show();
 }
 // ---- 導入：チームに合流し、代表から事情を聞いてトライアウト（選手獲得）へ ----
-function teamIntro(){
-  const tm=esc(G.team), P=[
-    {h:"チームハウス",b:`${tm} の練習部屋。<br>モニターと机が5つ並んでいるのに、<br>座っているのは代表1人だけだった。`},
-    {h:"代表",b:"「来てくれて、本当にありがとうございます。<br><br>……正直に言います。先月、選手が全員ほかのチームに移ってしまいました。」",talk:1},
-    {h:"代表",b:"「残ったのは、この部屋と少しの資金だけです。<br><br>でも、トライアウトの募集に、世界を目指したいという選手たちが来てくれました。」",talk:1},
-    {h:"代表",b:"「ロールごとに候補が3人ずついます。<br>誰を取るかは、コーチの目で決めてください。<br><br>5人そろったら、国内大会に向けて練習開始です。」",talk:1,btn:"トライアウトを始める"}];
-  let i=0; G.phase="intro"; gsave();
-  const fin=()=>{ G.phase="draft"; gsave(); draftScreen(); };
-  const show=()=>{ const x=P[i];
-    screen(`<div class="gpro${x.talk?" mail":""}" id="gPro"><div class="in">${x.h?`<h2>${x.h}</h2>`:""}<p>${x.b}</p></div></div>
-      <button class="gbtn ${x.btn?"pri":""}" id="gNext">${x.btn||"次へ"}</button><button class="gbtn sm" id="gSkipP" style="background:none;border:none;color:var(--muted)">トライアウトへ進む</button>`);
-    $("gNext").onclick=()=>{ i++; if(i>=P.length) fin(); else show(); }; $("gSkipP").onclick=fin; };
-  show();
+function teamIntro(){ G.phase="intro"; gsave(); storyPages(INTRO_P(),"トライアウトへ進む",()=>{ G.phase="draft"; gsave(); draftScreen(); }); }
+function INTRO_P(){
+  const tm=esc(G.team); return [
+    {img:"intro_room",h:"チームハウス",b:`${tm} の練習部屋。<br>モニターと机が5つ並んでいるのに、<br>座っているのは代表1人だけだった。`},
+    {img:"intro_prez",h:PREZ,b:"「来てくれて、本当にありがとうございます。<br><br>……正直に言います。先月、選手が全員ほかのチームに移ってしまいました。」",talk:1},
+    {h:PREZ,b:"「残ったのは、この部屋と少しの資金だけです。<br><br>でも、トライアウトの募集に、世界を目指したいという選手たちが来てくれました。」",talk:1},
+    {h:PREZ,b:"「ロールごとに候補が3人ずついます。<br>誰を取るかは、コーチの目で決めてください。<br><br>5人そろったら、国内大会に向けて練習開始です。」",talk:1,btn:"トライアウトを始める"}];
 }
+// 場面の本体。呼ぶ側は storyThen(key, 続き) で、まだ見ていない時だけ流す
+const STORY={
+  team:()=>{ const g=stIgl(), j=stPer("joker","hot","free"); return [
+    {img:"team_five",h:"顔合わせ",b:"トライアウトが終わり、練習部屋の机が5つ、ようやく埋まった。<br><br>まだ名前を呼び間違えるくらいの、できたてのチームだ。"},
+    {who:g,b:`「IGLを任されました、${esc(g.name)}です。<br>……正直、まだ世界なんて想像もできません。でも、やれるだけやります。」`},
+    ...(j!==g?[{who:j,b:"「コーチって、あの決勝に出てた人っすよね？ 動画、100回は見ました！ ……あ、最後のとこは、その、すみません。」"}]:[]),
+    {h:PREZ,talk:1,b:"「まずは国内大会、ジャパンカップです。3戦して2勝すれば突破。<br><br>……よろしくお願いします、コーチ。」",btn:"練習を始める"}]; },
+  debut:()=>{ const n=stPer("serious","cool","free"), h=stPer("hot","joker"); return [
+    {img:"jp_venue",h:"ジャパンカップ 会場",b:"客席はまばら。配信の同時視聴も、数えるほどしかない。<br><br>それでも、5人の手は少し震えていた。"},
+    {who:n,b:"「……手が冷たい。練習と同じようにやれば、いいんですよね。」"},
+    {who:h,b:"「コーチ、何か一言ください！ 気合いが入るやつ！」"},
+    {h:"",b:"あなたは、3年前の自分に言いたかった言葉を口にした。<br><br>「勝ち負けより先に、自分のプレイを信じろ」",btn:"試合へ"}]; },
+  firstwin:()=>{ const j=stPer("joker","hot","free"), g=stIgl(); return [
+    {img:"first_win",h:"初勝利",b:"試合が終わった瞬間、練習部屋に戻るまで待てずに、5人は廊下で叫んでいた。"},
+    {who:j,b:"「勝った！ 勝ったよな今！？ 夢じゃないよな！？」"},
+    {who:g,b:"「……1勝で騒ぎすぎ。でも、まあ、今日くらいはいいか。」"}]; },
+  firstloss:()=>{ const s=stPer("serious","hot","cool"); return [
+    {img:"first_loss",h:"初めての敗北",b:"帰りの電車で、誰も口を開かなかった。"},
+    {who:s,b:"「俺が、あそこで撃ち負けなければ……。すみません、コーチ。」"},
+    {h:"",b:"「負けた試合ほど、見返す価値がある。明日、一緒に見よう」<br><br>あなたは、3年前に誰かに言ってほしかった言葉を選んだ。"}]; },
+  asia:()=>{ const r=stRival(); return [
+    {h:PREZ,talk:1,b:"「やった……本当に、国内を勝ち抜いた！<br><br>コーチ、次はアジアです。うちがアジアの舞台に立つなんて、去年は誰も信じなかったでしょうね。」"},
+    {img:"sns_night",h:"その夜",b:"チームのSNSのフォロワーが、一晩で3倍になった。<br><br>コメント欄に、見覚えのある名前があった。"},
+    {img:"rival",who:r,b:`「懐かしい名前を見つけた。コーチになったんだって？<br><br>世界で待ってる。今度は、最後まで撃ち合おう。」<br><small style="color:var(--muted)">LAスターダスト</small>`},
+    {h:"",b:`3年前、最後の1発を当てたのは、${esc(r.name)}だった。`,btn:"アジアへ"}]; },
+  asiadebut:()=>{ const c=stPer("cool","serious","free"), g=stIgl(); return [
+    {img:"asia_venue",h:"アジア選手権 会場",b:"大きなスクリーン、満員の客席、知らない言葉の歓声。<br><br>国内とは、空気の重さがまるで違う。"},
+    {who:c,b:"「相手の練習、少し見ました。……撃ち合いの速さが、国内とは別物です。」"},
+    {who:g,b:"「なら、撃ち合う前に勝つ。作戦で上回ろう。コーチ、頼みます。」",btn:"試合へ"}]; },
+  world:()=>{ const g=stIgl(); return [
+    {img:"world_arena",h:"ワールドファイナル 前夜",b:"3年ぶりに、あの会場に戻ってきた。<br><br>ステージの照明も、客席の熱も、何も変わっていない。"},
+    {who:g,b:"「コーチ。ここで……負けたんですよね。」"},
+    {h:"",b:"「ああ。だから今度は、勝ちに来た」<br><br>ここからは、1つ負けたら終わりだ。",btn:"世界へ"}]; },
+  final:()=>{ const r=stRival(), g=stIgl(); return [
+    {img:"final_hall",h:"決勝 vs LAスターダスト",b:`控室へ向かう廊下で、${esc(r.name)}とすれ違った。`},
+    {who:r,b:"「12 - 13。俺はまだ覚えてる。<br>あんたの最後の1発が、外れた音も。」"},
+    {h:"",b:"「今日、撃つのは俺じゃない」<br><br>あなたは、後ろに立つ5人を振り返った。"},
+    {who:g,b:"「行こう。コーチの忘れ物、取りに行くぞ。」",btn:"決勝へ"}]; },
+  champ:()=>{ const r=stRival(); return [
+    {img:"champ",h:"",b:"最後のラウンドが終わった瞬間、会場が揺れた。<br><br>5人がステージの上で、泣きながら抱き合っている。"},
+    {who:r,b:"「……いいチームだな。<br>次は、選手のあんたとも撃ち合いたかったよ。」"},
+    {h:PREZ,talk:1,b:"「コーチ、ありがとうございました。<br>あの日、メッセージを送って、本当によかった。」"},
+    {h:"",b:"3年前に置いてきた忘れ物を、ようやく取りに来られた。",btn:"結果を見る"}]; },
+  lose:()=>{ const h=stPer("hot","serious","cool"); return [
+    {img:"locker",h:"控室",b:"誰も口を開かない。<br>キーボードを片付ける音だけが響いていた。"},
+    {who:h,b:"「……悔しい。次は、絶対に負けない。」"},
+    {h:PREZ,talk:1,b:"「来年も、お願いできますか、コーチ。」",btn:"もちろん"}]; },
+  year2:()=>{ const g=stIgl(); return [
+    {img:"intro_room",h:"2年目",b:"練習部屋に、新しい机が運び込まれた。<br>壁には、去年の大会のポスターが貼ってある。"},
+    {who:g,b:"「去年の自分たちとは違う。今年こそ、世界一を取りましょう。」"}]; }
+};
+// ストーリーだけを順に見る（?story、または story.html）。仮のチームで流し、セーブは触らない
+const REEL_LIST=[["prologue","プロローグ",PRO_P],["intro","チームハウス",INTRO_P],["team","顔合わせ"],["debut","ジャパンカップ初戦"],["firstwin","初勝利"],["firstloss","初めての敗北"],["asia","国内突破の夜"],["asiadebut","アジア初戦"],["world","世界大会の前夜"],["final","決勝の前"],["champ","優勝"],["lose","敗退"],["year2","2年目"]];
+function storyReel(){ REEL=true; if(!G||!G.players||G.players.filter(Boolean).length<5){ newGame("トウキョウ・ライジング"); G.players=G.draft.map(c=>pick(c)); delete G.draft; } G.igl=null;
+  const play=i=>{ if(i>=REEL_LIST.length) return storyReel(); const [k,,f]=REEL_LIST[i]; const P=(f||STORY[k])().map(x=>Object.assign({},x,{btn:null})); storyPages(P,"この場面を飛ばす",()=>play(i+1)); };
+  const menu=()=>screen(`<h2 class="gcenter">ストーリー</h2><button class="gbtn pri" id="rAll">最初から全部見る</button>${REEL_LIST.map(([k,n],i)=>`<button class="gbtn sm" data-r="${i}">${n}</button>`).join("")}<p class="glog gcenter">チーム名と選手は仮のものです。</p>`,false);
+  menu(); $("rAll").onclick=()=>play(0); document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.r, [k,,f]=REEL_LIST[i]; storyPages((f||STORY[k])().map(x=>Object.assign({},x,{btn:null})),"一覧へ戻る",storyReel); }); }
+function storyThen(key,next){ if(!G||seenStory(key)||AUTO||!STORY[key]) return next(); storyPages(STORY[key](),"飛ばす",next,key); }
 // ---- 画面の使い方の案内：対象を光らせて、下に説明を出す。初回だけ自動で出る ----
 function tutorial(key,steps,done){
   let i=0, hl=null, e=$("gtut"); if(!e){ e=document.createElement("div"); e.id="gtut"; document.body.appendChild(e); }
@@ -134,7 +197,7 @@ const TUT_MATCH=[{t:"ここは試合の画面です",d:"試合は自動で進み
   {sel:"#gSpd",top:1,t:"速さと見るラウンド",d:"速さは1倍、2倍、4倍で切り替えられます。ふだんは山場のラウンドだけ再生します。「全ラウンド見る」で全部、「結果まで飛ばす」で結果だけになります。"}];
 function draftScreen(){
   const n=G.players.length;
-  if (n>=5||!G.draft){ delete G.draft; G.igl=null; iglIdx(); return hub(null,`5人がそろいました。IGLは立ち回りがいちばん高い <b>${esc(G.players[G.igl].name)}</b> に任せています。選手をタップすると変更できます。`); }
+  if (n>=5||!G.draft){ delete G.draft; G.igl=null; iglIdx(); return storyThen("team",()=>hub(null,`5人がそろいました。IGLは立ち回りがいちばん高い <b>${esc(G.players[G.igl].name)}</b> に任せています。選手をタップすると変更できます。`)); }
   G.phase="draft"; gsave(); const ag=AGK[n], same=AGK.slice(0,n).filter(a=>ROLE_JA[a]===ROLE_JA[ag]).length;
   screen(`<div class="gtop"><b>トライアウト</b><span>${n+1} / 5人目</span></div>
     <div class="gcard"><p>${roleChip(ag)}　${ROLE_JA[ag]}${same?"（2人目）":""}を1人選んでください。</p>
@@ -303,7 +366,7 @@ body.gmatch #gbot{display:flex}
 .gst b.up{animation:gflash 1.2s ease-out}.gst b.up small{display:inline-block;animation:gpop .7s cubic-bezier(.2,1.6,.4,1)}@keyframes gflash{0%{text-shadow:0 0 12px #4ade80;transform:scale(1.25)}100%{text-shadow:none;transform:none}}@keyframes gpop{0%{transform:translateY(8px) scale(.3);opacity:0}100%{transform:none;opacity:1}}
 .gst b{display:inline-block}
 .gopp{display:grid;grid-template-columns:auto 1fr repeat(4,auto);align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--line);font-size:11px}.gopp:first-of-type{border-top:none}.gopp .n{font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;display:flex;align-items:center;gap:3px}.gopp .v{color:var(--muted);white-space:nowrap}.gopp .v b{margin-left:2px;color:var(--text);font-size:13px}.gopp .v.hi b{color:#ff7a7f}.gopp .v.lo b{color:#4ade80}
-.gpro{flex:1;display:grid;place-items:center;text-align:center;min-height:60vh}.gpro .in{animation:gfade 1s ease-out}.gpro h2{font-size:13px!important;letter-spacing:.2em!important;color:var(--acc)!important;margin-bottom:18px!important}.gpro p{font-size:16px!important;line-height:2!important}
+.gstimg+.gpro{min-height:0}.gstimg{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:4px;animation:gfade 1s ease-out}.gwho{display:flex;align-items:center;gap:8px;margin-bottom:10px}.gwho b{color:var(--acc);font-size:14px}.gpro{flex:1;display:grid;place-items:center;text-align:center;min-height:60vh}.gpro .in{animation:gfade 1s ease-out}.gpro h2{font-size:13px!important;letter-spacing:.2em!important;color:var(--acc)!important;margin-bottom:18px!important}.gpro p{font-size:16px!important;line-height:2!important}
 .gpro .big{font-size:64px;font-weight:800;color:#ff7a7f;margin-bottom:18px;font-variant-numeric:tabular-nums;animation:gzoom .6s cubic-bezier(.2,1.4,.4,1)}
 .gpro.mail .in{text-align:left;background:#161a23;border:1px solid var(--line);border-radius:14px;padding:18px 16px}.gpro.mail h2{letter-spacing:.04em!important}.gpro.mail p{font-size:14px!important;line-height:1.9!important}
 @keyframes gfade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -404,6 +467,7 @@ function gameBoot(){
   gameDom(); sliceChars(); G=LS(GKEY);
   if (QP.has("gdbg")) window.__dbg=code=>eval(code); // 検査用
   if (QP.has("gsim")) return gsim();
+  if (QP.has("story")||window.STORY_ONLY){ REEL=true; G=null; return storyReel(); }
   if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), cs=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0, sps=0;
     for(let g=0;g<N;g++){ newGame("t"); G.players=G.draft.map(c=>pick(c)); delete G.draft; G.igl=null;
       for(let m=0;m<9;m++){ G.stage=Math.floor(m/3); G.mi=m%3; newBoard(); while(G.pos<BOARD_N-1){ let hi=rnd(0,3); if(smart) hi=G.hand.map((c,i)=>[c.n+(G.cond<70&&c.k==="rest"?-3:0)+(G.cond<60&&c.k==="scrim"?3:0),i]).sort((a,b)=>a[0]-b[0])[0][1]; doCard(hi,rnd(0,4)); turns[m]++; }
@@ -579,7 +643,7 @@ function offseason(){ G.bench=G.bench||[];
         AGK.forEach((ag,i)=>{ if(G.players[i]) return; const c=G.bench.filter(q=>ROLE_JA[q.ag]===ROLE_JA[ag]).sort((a,b)=>rating(b)-rating(a))[0]; // 空いた枠：同じロールのベンチを上げる。いなければ新人が入る
           if(c){ G.bench.splice(G.bench.indexOf(c),1); c.ag=ag; G.players[i]=c; notes.push(`${esc(c.name)} がベンチから試合に出ます。`); }
           else { const usedN=new Set(roster().map(p=>p.name)), usedF=new Set(roster().map(p=>p.face.i)), r=genPlayer(ag,avgOf(roster())-9,usedN,usedF); G.players[i]=r; notes.push(`${ROLE_JA[ag]}が足りないため、新人の ${esc(r.name)} が入りました。`); } });
-        G.year=yr+1; G.stage=0; G.mi=0; G.rec=[]; G.cond=80; G.mood=Math.round((moodOf()+moodBase())/2); G.board=null; G.igl=null; G.pendAb=[]; delete G.off; LASTGR=null; G.phase="hub"; gsave();
+        G.year=yr+1; G.stage=0; G.mi=0; G.rec=[]; G.cond=80; G.mood=Math.round((moodOf()+moodBase())/2); G.board=null; G.igl=null; G.pendAb=[]; delete G.off; LASTGR=null; G.phase="hub"; if(G.year===2) G.sq="year2"; gsave();
         hub(null,`<b>${G.year}年目</b>が始まりました。もう一度、国内大会から世界を目指します。相手も去年より少し強くなっています。<br>${notes.join("<br>")}`); }; };
     return draw(); }
 }
@@ -587,6 +651,7 @@ const bindTiles=back=>document.querySelectorAll(".gtile").forEach(b=>b.onclick=(
 const upTxt=(v,n)=>{ const x=v*CARD_M[n]; return x<1.5?"↑":x<3?"↑↑":x<5?"↑↑↑":"↑↑↑↑"; };
 function hub(delta,msg){
   G.phase="hub"; if(!G.board) newBoard(); gsave(); if(AUTO) return;
+  if (G.sq){ const k=G.sq; return storyThen(k,()=>{ G.sq=null; gsave(); hub(delta,msg); }); } // 試合のあとなどに予約したストーリーを先に流す
   const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), end=G.pos>=BOARD_N-1;
   const dots=[0,1,2].map(i=>`<i class="${G.rec[i]==="w"?"w":G.rec[i]==="l"?"l":i===G.mi?"now":""}"></i>`).join("");
   const land=n=>G.board[Math.min(BOARD_N-1,G.pos+n)];
@@ -713,6 +778,8 @@ function gameEvent(d,msg){
 
 // ---- 試合 ----
 function preMatch(){
+  const sk=G.stage===0&&G.mi===0?"debut":G.stage===1&&G.mi===0?"asiadebut":G.stage===2&&G.mi===2?"final":null;
+  if (sk&&!seenStory(sk)) return storyThen(sk,preMatch);
   const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), myAvg=Object.fromEntries(STATS.map(([k])=>[k,G.players.reduce((s,p)=>s+p[k],0)/5]));
   const a=k=>op.players.reduce((s,p)=>s+p[k],0)/5, bj=STATS.slice().sort((x,y)=>(a(y[0])-myAvg[y[0]])-(a(x[0])-myAvg[x[0]]))[0][1], wj=STATS.slice().sort((x,y)=>(a(x[0])-myAvg[x[0]])-(a(y[0])-myAvg[y[0]]))[0][1];
   const row=(p,col,igl)=>`<div class="gopp">${faceTok(p.face,col,"s")}<span class="n">${roleDot(p.ag)}${esc(p.name)}${igl?`<i style="color:${CALL_COL};font-style:normal">★</i>`:""}</span>${STATS.map(([k,ja])=>`<span class="v">${ja[0]}${grHtml(p[k])}</span>`).join("")}</div>`;
@@ -840,6 +907,7 @@ function endMatch(){
   let next, note="";
   if (st.ko){ next=win?(G.mi===2?"champ":"adv"):"out"; }
   else { next=L>=2?"out":G.mi===2?"clear":"adv"; }
+  G.sq=next==="clear"?(G.stage===0?"asia":"world"):next==="adv"?(win?"firstwin":"firstloss"):null; if(G.sq&&seenStory(G.sq)) G.sq=null;
   G.phase="result"; G.pend={next,d}; gsave();
   screen(`<h2 class="gcenter">${st.name} ${st.ko?KO_ROUND[G.mi]:`第${G.mi+1}戦`}</h2>
     <h1 class="gcenter ${win?"gwin gbigwin":"glose"}">${win?"勝利":"敗北"}</h1>
@@ -866,20 +934,20 @@ function afterMatch(){
       <p class="gcenter glog">次は ${STAGES[G.stage].sub}「${STAGES[G.stage].name}」です。${STAGES[G.stage].ko?"ここからは負けたら終わりです。":""}</p>
       <div style="flex:1"></div><button class="gbtn pri" id="gNext">次の大会へ</button>`);
     $("gNext").onclick=()=>hub(); return; }
-  if (next==="champ"){ G.phase="clear"; gsave(); sfx("win"); confetti(160); setTimeout(()=>confetti(160),900); setTimeout(()=>confetti(160),1800);
+  if (next==="champ"){ G.phase="clear"; gsave(); return storyThen("champ",()=>{ sfx("win"); confetti(160); setTimeout(()=>confetti(160),900); setTimeout(()=>confetti(160),1800);
     screen(`<div style="flex:1"></div><h2 class="gcenter">ワールドファイナル 優勝</h2><h1 class="gcenter" style="color:var(--acc)">世界一！</h1>
       <p class="gcenter">${G.year||1}年目、${esc(G.team)} は世界の頂点に立ちました。弱小チームを世界一に導いたコーチとして、あなたの名前は歴史に残ります。</p>
       <div class="gcard">${playerRows(G.players)}</div>
       <div class="gcard glog">戦績：${G.hist.filter(h=>h.win).length}勝 ${G.hist.filter(h=>!h.win).length}敗</div>
       <div style="flex:1"></div><button class="gbtn pri" id="gNext">タイトルへ</button>`);
-    $("gNext").onclick=titleScreen; return; }
+    $("gNext").onclick=titleScreen; }); }
   seasonEnd();
   screen(`<div style="flex:1"></div><h2 class="gcenter">${G.year||1}年目　${st.name}</h2><h1 class="gcenter glose">敗退</h1>
     <p class="gcenter">${esc(G.team)} の今年の挑戦は、${st.sub}${st.ko?"の"+KO_ROUND[G.mi]:""}で終わりました。<br>でも、チームは続きます。来年こそ世界一へ。</p>
     ${playerRows(G.players)}
     <div class="gcard glog">今年の戦績：${G.hist.filter(h=>(h.y||1)===(G.year||1)&&h.win).length}勝 ${G.hist.filter(h=>(h.y||1)===(G.year||1)&&!h.win).length}敗</div>
     <div style="flex:1"></div><button class="gbtn pri" id="gNext">契約とスカウトへ</button>`,true);
-  $("gNext").onclick=offseason;
+  $("gNext").onclick=()=>storyThen("lose",offseason);
 }
 
 
