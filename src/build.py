@@ -2,7 +2,7 @@ import os
 d=os.path.dirname(os.path.abspath(__file__))+'/'
 out=os.path.join(d,'..','index.html')
 head=open(d+'head.html').read()
-FILES=['map.js','agents.js','macros.js','maps.js','app.js','skills.js','human.js','weapons.js','stance.js','brain.js','macromode.js','ui.js','intro.js','match.js','actioncam.js','flip.js','tour.js','cutin.js','dbgview.js','game.js']
+FILES=['map.js','agents.js','macros.js','maps.js','app.js','skills.js','human.js','weapons.js','stance.js','brain.js','macromode.js','ui.js','intro.js','match.js','actioncam.js','flip.js','tour.js','cutin.js','dbgview.js','game.js','money.js']
 parts=[open(d+f).read() for f in FILES if os.path.exists(d+f)]
 js='\n'.join(parts)
 js=js.replace('__SHEET__','data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==')
