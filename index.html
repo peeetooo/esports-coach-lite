@@ -5717,6 +5717,7 @@ body.ghubbg #gbgv,body.ghubbg #gbgsh{opacity:1}body.ghubbg #game .gcard,body.ghu
 .gbtn.sm{padding:10px 12px;font-size:14px}
 .gbtn:disabled{opacity:.4}
 .gbtn small{display:block;font-weight:500;font-size:12px;opacity:.8;margin-top:3px;line-height:1.4}
+.gbtn.gwait{pointer-events:none;opacity:.45;transition:opacity .25s}
 .grow2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .gtop{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}.gtop b{font-size:18px}.gtop span{color:var(--muted);font-size:12px}
 .gdots{display:flex;gap:5px;margin-left:auto}.gdots i{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);display:block}.gdots i.w{background:#4ade80;border-color:#4ade80}.gdots i.l{background:#ff5a5f;border-color:#ff5a5f}.gdots i.now{border-color:var(--acc)}
@@ -5910,6 +5911,8 @@ const jpWrap=html=>html.replace(/(<[^>]*>)|([^<]+)/g,(m,tag,txt)=>tag?tag:jpSeg(
 function screen(html,fit){ html=jpWrap(html); show("gscreen"); hubBg(false); $("gwrap").classList.remove("gch"); $("gwrap").classList.toggle("fit",!!fit); $("gwrap").innerHTML=html; $("game").scrollTop=0; }
 function modal(html){ html=jpWrap(html); $("gmbody").innerHTML=html; $("gmodal").classList.add("open"); }
 function closeModal(){ $("gmodal").classList.remove("open"); }
+// 開いた直後の誤タップ防止：しばらくボタンを押せなくする（薄く表示し、時間が来たら押せるようになる）
+function tapGuard(ms=900){ const bs=[...document.querySelectorAll("#gmbody button")]; if(AUTO||!bs.length) return; bs.forEach(b=>b.classList.add("gwait")); setTimeout(()=>bs.forEach(b=>b.classList.remove("gwait")),ms); }
 
 // 地図の上の選手：キャラの絵の下に選手名を出す
 const _drawFace=drawFace;
@@ -6037,7 +6040,7 @@ function abilFx(i,k,done,sub,lv=1){
   let e=$("gfx"); if(!e){ e=document.createElement("div"); e.id="gfx"; document.body.appendChild(e); }
   let fin=false; const end=()=>{ if(fin) return; fin=true; clearTimeout(h); e.classList.remove("on","ab"); e.onclick=null; done(); };
   e.innerHTML=`<div class="abh">${lv===2?"特殊能力 GET！！":"能力 GET！"}</div>${sub?`<div style="font-size:14px;font-weight:800;color:#fff;text-align:center">${sub}</div>`:""}<div class="abf">${faceTok(G.players[i].face,AB_COL[lv])}</div><div class="abn2">${AB_MARK[lv]} ${abNm(k,lv)}</div><p>${nm(i)}：${abDs(k,lv)}</p><small>タップで閉じる</small>`;
-  e.classList.remove("ab1","ab2"); e.classList.add("on","ab","ab"+lv); e.onclick=end; sfx(lv===2?"big":"up"); if(lv===2) confetti(160,["#f5c14b","#ffe28a","#fff","#ff9d3c"]); else confetti(50,["#7cc8ff","#3aa0ff","#fff"]); const h=setTimeout(end,lv===2?3200:2200);
+  e.classList.remove("ab1","ab2"); e.classList.add("on","ab","ab"+lv); e.onclick=null; setTimeout(()=>{ if(!fin) e.onclick=end; },800); sfx(lv===2?"big":"up"); if(lv===2) confetti(160,["#f5c14b","#ffe28a","#fff","#ff9d3c"]); else confetti(50,["#7cc8ff","#3aa0ff","#fff"]); const h=setTimeout(end,lv===2?3200:2200);
 }
 function banner(txt,sub){ let e=$("gban"); if(!e){ e=document.createElement("div"); e.id="gban"; $("main").appendChild(e); }
   e.innerHTML=`<b>${txt}</b>${sub?`<small>${sub}</small>`:""}`; e.classList.remove("on"); void e.offsetWidth; e.classList.add("on"); sfx("ban"); clearTimeout(banner.h); banner.h=setTimeout(()=>e.classList.remove("on"),2300); }
@@ -6209,7 +6212,7 @@ function spSquare(d,msg){
   if (!opts.length) return hub(d,msg);
   if (AUTO) return take(opts[0]);
   modal(`<div class="gevh" style="background:${SQ.sp.c}"><i>★</i>特訓</div><h3>特訓のマス</h3><p>コーチがつきっきりで教えます。どれにしますか？</p>${opts.map((o,n)=>{ const p=G.players[o.i], sp=o.t==="s";
-    return `<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left;${sp?`border-color:${AB_COL[2]};background:#2a2410`:""}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${sp?`<b style="color:${AB_COL[2]}">✦ 特殊能力に挑戦</b><br>${nm(o.i)} の「${ABIL[o.k].n}」を「${ABIL[o.k].sn}」に<small>${ABIL[o.k].sd}</small>`:`<b style="color:${AB_COL[1]}">◆ 普通能力</b><br>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small>`}</span></button>`; }).join("")}`);
+    return `<button class="gbtn sm" data-sp="${n}" style="display:flex;align-items:center;gap:10px;text-align:left;${sp?`border-color:${AB_COL[2]};background:#2a2410`:""}">${faceTok(p.face,ROLE_COL[CHAR_OF[p.ag]],"m")}<span>${sp?`<b style="color:${AB_COL[2]}">✦ 特殊能力に挑戦</b><br>${nm(o.i)} の「${ABIL[o.k].n}」を「${ABIL[o.k].sn}」に<small>${ABIL[o.k].sd}</small>`:`<b style="color:${AB_COL[1]}">◆ 普通能力</b><br>${nm(o.i)} に「${ABIL[o.k].n}」<small>${ABIL[o.k].d}</small>`}</span></button>`; }).join("")}`); tapGuard();
   document.querySelectorAll("#gmbody [data-sp]").forEach(b=>b.onclick=()=>{ closeModal(); take(opts[+b.dataset.sp]); });
 }
 // ---- 練習のあとのイベント ----
@@ -6237,7 +6240,7 @@ function gameEvent(d,msg){
   const ev=pick(EVENTS), i=rnd(0,4);
   if (AUTO){ if(ev.c) pick(ev.c)[1](d,i); else ev.f(d,i); return hub(d,msg); }
   if (!ev.c){ const tx=ev.f(d,i); gsave(); modal(`${EVH}<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; return; }
-  modal(`${EVH}<h3>${ev.t}</h3><p>${ev.q(i)}</p>${ev.c.map((c,k)=>`<button class="gbtn sm" data-c="${k}">${c[0]}</button>`).join("")}`);
+  modal(`${EVH}<h3>${ev.t}</h3><p>${ev.q(i)}</p>${ev.c.map((c,k)=>`<button class="gbtn sm" data-c="${k}">${c[0]}</button>`).join("")}`); tapGuard();
   document.querySelectorAll("#gmbody [data-c]").forEach(b=>b.onclick=()=>{ const tx=ev.c[+b.dataset.c][1](d,i); gsave(); modal(`${EVH}<h3>${ev.t}</h3><p>${tx}</p><button class="gbtn pri" id="mOk">OK</button>`); $("mOk").onclick=()=>{ closeModal(); hub(d,msg); }; });
 }
 
