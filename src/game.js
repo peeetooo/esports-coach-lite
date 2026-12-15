@@ -456,7 +456,7 @@ function gameDom(){
   add("ghud"); add("gbot",`<div class="alive" id="galive"></div><div class="gleg">${[["blitz","デュエリスト"],["echo","イニシエーター"],["lock","センチネル"],["haze","スモーク"]].map(([a,n])=>roleDot(a)+n).join("　")}　<b style="color:${CALL_COL}">★</b>IGL</div><div id="gtick"></div><div class="gtoi" id="gTOi"></div><div class="btns"><button id="gAll">全ラウンド見る</button><button id="gSpd"></button><button id="gSkip">結果まで飛ばす</button></div>`);
   const w=document.createElement("div"); w.id="gwait"; $("main").appendChild(w);
   $("gAll").onclick=()=>{ GM.all=!GM.all; hudBtns(); };
-  $("gSpd").onclick=()=>{ GM.speed=GM.speed===1?2:GM.speed===2?4:1; S.speed=GM.speed; if(G){ G.spd=GM.speed; gsave(); } hudBtns(); };
+  $("gSpd").onclick=()=>{ GM.speed=GM.speed===1?2:GM.speed===2?4:1; S.speed=GM.speed*ROUND_K; if(G){ G.spd=GM.speed; gsave(); } hudBtns(); };
   $("gSkip").onclick=()=>{ if(!GM||GM.M.over) return; GM.skip=true; hudBtns(); cutHide(); planTags(false); if(S.playing){ S.playing=false; finishRound(); } };
   const gc=document.createElement("div"); gc.id="gcalls"; $("main").appendChild(gc);
   for(const id of ["gplanT","gplanB"]){ const e=document.createElement("div"); e.id=id; e.className="gplan"; $("main").appendChild(e); }
@@ -503,8 +503,11 @@ drawFace=function(p,x,y,rr,gray){
     ctx.font=`800 ${Math.round(br*1.25)}px system-ui,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillStyle="#fff"; ctx.fillText(ROLE_S[p.ag],bx,by+br*.08); ctx.restore(); } // 右上にロールの印
   ctx.save(); ctx.font=`700 ${Math.max(7,Math.round(rr*.62))}px system-ui,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="top"; ctx.lineWidth=2.5; ctx.strokeStyle="rgba(0,0,0,.8)"; ctx.fillStyle=p.mine?"#bfe0ff":"#ffc9cc";
   const nm=(p.igl&&p.mine?"★":"")+p.name; if(p.igl&&p.mine) ctx.fillStyle=CALL_COL; ctx.strokeText(nm,x,y+rr+2); ctx.fillText(nm,x,y+rr+2); ctx.restore(); };
+// 試合のテンポ：1ラウンドの時計を1分にする（12-15 本人「試合時間一ラウンド1分にしてテンポを早くして」）。
+// シミュの中は100秒のまま（作戦の動きがその時間で組んであるので）、再生を100/60倍にして、時計も同じ割合で縮めて出す。速さ×1で最長1分
+const ROUND_K=100/60;
 function gameBoot(){
-  ACT_MIN=340; ACT_MAXZ=1.9; ACT_SLOW=0.6; S.size=13;
+  CLOCK_K=ROUND_K; ACT_MIN=340; ACT_MAXZ=1.9; ACT_SLOW=0.6; S.size=13;
   gameDom(); sliceChars(); G=LS(GKEY);
   if (QP.has("gdbg")) window.__dbg=code=>eval(code); // 検査用
   if (QP.has("gsim")) return gsim();
@@ -893,7 +896,7 @@ function nextRound(){
   const r=mtBuild(M); GM.r=r; S.rounds=[r]; S.ri=0; S.ver++; S.sel=null; S.selUtil=-1;
   if(!GM.sized){ GM.sized=true; resize(); }
   const watch=shouldWatch(r.mt.n); GM.forceWatch=false; hud(); GM.calls=null; $("gcalls").innerHTML=""; cutHide(); planTags(watch); r.startT=-4; /* 見るラウンドは頭で攻めと守りの作戦名をカットイン（cutin.js の cutTick）。飛ばすラウンドは出さない */
-  if (watch){ $("gwait").classList.remove("on"); S.t=-4; S.speed=GM.speed; S.playing=true; last=performance.now(); draw(); }
+  if (watch){ $("gwait").classList.remove("on"); S.t=-4; S.speed=GM.speed*ROUND_K; S.playing=true; last=performance.now(); draw(); }
   else { S.playing=false; $("gwait").innerHTML=`R${r.mt.n} 進行中…<small>山場以外は結果だけ表示します</small>`; $("gwait").classList.add("on"); setTimeout(()=>{ if(GM&&GM.r===r) finishRound(); },40); }
 }
 matchOnEnd=function(){ if(GM&&GM.r&&GM.r===R()&&!GM.r.mt.done) finishRound(true); };
@@ -1145,7 +1148,7 @@ function showCall(c){
   if (c.macro) [...box.querySelectorAll(".igl")].forEach(x=>x.remove()); // IGLのコールは同時に1つだけ（新しいものに入れ替える）
   box.appendChild(e);
   while(box.children.length>2){ const old=[...box.children].find(x=>!x.classList.contains("igl"))||box.firstChild; if(old===e) box.firstChild.remove(); else old.remove(); } // 一度に出すのは2つまで。IGLのコールを優先して残す
-  const life=(c.macro?3800:2600)/Math.sqrt(S.speed||1); setTimeout(()=>{ e.classList.add("out"); setTimeout(()=>e.remove(),380); },life);
+  const life=(c.macro?3800:2600)/Math.sqrt(GM&&GM.speed||1); /* 再生を速めても吹き出しは読める長さで */ setTimeout(()=>{ e.classList.add("out"); setTimeout(()=>e.remove(),380); },life);
 }
 // カットインのあと、ラウンド中は作戦名を左上と右下に小さく残す（12-14 航平）。上下はカットインと同じ並び（上の段→左上、下の段→右下）
 function planTags(on){

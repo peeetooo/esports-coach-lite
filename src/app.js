@@ -24,6 +24,7 @@ const K=(t,x,y)=>({t,x,y});
 function persist(){ LS(STORE,{rounds:S.rounds,ri:S.ri,match:S.match||null}); } // 保存だけ（判定のやり直しはしない）
 function save(){ S.ver++; persist(); }
 const T0=(r=R())=>-(r.buy??30);
+let CLOCK_K=1; // 時計の縮め方。ゲーム（game.js）は再生を速めるので、残り時間も同じ割合で縮めて見せる
 const totalDur=(r=R())=>{ if(r.auto&&S.mode!=="macro"&&r===S.rounds[S.ri]){ const c=combat(); return c.result?Math.max(c.result.t+3,1):r.duration+45; } return r.plant? Math.max(r.duration, r.plant.t+45): r.duration; };
 function $(id){return document.getElementById(id);}
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -765,9 +766,9 @@ function gotoPhase(i){const a=phases(); if(!a.length)return; i=Math.max(0,Math.m
 const nameOf=id=>{const p=R().players.find(p=>p.id===id); return p?p.name:"?";};
 function updateHud(){
   const r=R(), t=S.t, clk=$("clock"), sp=$("spike");
-  if (t<0){ clk.textContent=`準備 ${Math.ceil(-t)}`; sp.textContent="守りはサイトへ移動可・攻めはバリア内"; }
-  else if (effPlant(r) && t>=effPlant(r).t){ clk.textContent="設置済"; sp.textContent=`ボム残り ${Math.max(0,45-(t-effPlant(r).t)).toFixed(1)}s`; }
-  else { const left=Math.max(0,r.duration-t); clk.textContent=`${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,"0")}`; sp.textContent=""; }
+  if (t<0){ clk.textContent=`準備 ${Math.ceil(-t/CLOCK_K)}`; sp.textContent="守りはサイトへ移動可・攻めはバリア内"; }
+  else if (effPlant(r) && t>=effPlant(r).t){ clk.textContent="設置済"; sp.textContent=`ボム残り ${(Math.max(0,45-(t-effPlant(r).t))/CLOCK_K).toFixed(1)}s`; }
+  else { const left=Math.ceil(Math.max(0,r.duration-t)/CLOCK_K); clk.textContent=`${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,"0")}`; sp.textContent=""; }
   const alive=team=>r.players.filter(p=>p.team===team&&!isDead(p,t)).length;
   $("elapsed").innerHTML=`<span class="a">${alive("atk")}</span><small>生存</small><span class="d">${alive("def")}</span>${matchChip(r)}`; $("cntAtk").textContent=alive("atk")+" / "+r.players.filter(p=>p.team==="atk").length; $("cntDef").textContent=alive("def")+" / "+r.players.filter(p=>p.team==="def").length;
   const nn=[...r.notes].filter(n=>n.t<=t&&t-n.t<7).sort((a,b)=>b.t-a.t)[0];
