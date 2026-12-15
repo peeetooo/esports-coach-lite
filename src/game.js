@@ -179,7 +179,7 @@ function tutorial(key,steps,done){
   const end=()=>{ if(hl) hl.classList.remove("gtut-hl"); e.classList.remove("on"); (G.tut=G.tut||{})[key]=1; gsave(); if(done) done(); };
   const show=()=>{ if(hl) hl.classList.remove("gtut-hl"); const x=steps[i]; hl=x.sel?document.querySelector(x.sel):null;
     if(hl){ hl.classList.add("gtut-hl"); try{ hl.scrollIntoView({block:"center"}); }catch(_){} }
-    e.innerHTML=`<div class="box"><small>使い方 ${i+1} / ${steps.length}</small><b>${x.t}</b><p>${x.d}</p><div class="grow2"><button class="gbtn sm" id="tSkip">閉じる</button><button class="gbtn sm pri" id="tNext">${i===steps.length-1?"はじめる":"次へ"}</button></div></div>`;
+    e.innerHTML=jpWrap(`<div class="box"><small>使い方 ${i+1} / ${steps.length}</small><b>${x.t}</b><p>${x.d}</p><div class="grow2"><button class="gbtn sm" id="tSkip">閉じる</button><button class="gbtn sm pri" id="tNext">${i===steps.length-1?"はじめる":"次へ"}</button></div></div>`);
     e.classList.add("on"); e.classList.toggle("top",!!x.top); $("tSkip").onclick=end; $("tNext").onclick=()=>{ i++; if(i>=steps.length) end(); else show(); }; };
   show();
 }
@@ -366,7 +366,7 @@ body.gmatch #gbot{display:flex}
 .gst b.up{animation:gflash 1.2s ease-out}.gst b.up small{display:inline-block;animation:gpop .7s cubic-bezier(.2,1.6,.4,1)}@keyframes gflash{0%{text-shadow:0 0 12px #4ade80;transform:scale(1.25)}100%{text-shadow:none;transform:none}}@keyframes gpop{0%{transform:translateY(8px) scale(.3);opacity:0}100%{transform:none;opacity:1}}
 .gst b{display:inline-block}
 .gopp{display:grid;grid-template-columns:auto 1fr repeat(4,auto);align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--line);font-size:11px}.gopp:first-of-type{border-top:none}.gopp .n{font-weight:800;font-size:13px;white-space:nowrap;overflow:hidden;display:flex;align-items:center;gap:3px}.gopp .v{color:var(--muted);white-space:nowrap}.gopp .v b{margin-left:2px;color:var(--text);font-size:13px}.gopp .v.hi b{color:#ff7a7f}.gopp .v.lo b{color:#4ade80}
-.gstimg+.gpro{min-height:0}.gstimg{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:4px;animation:gfade 1s ease-out}.gwho{display:flex;align-items:center;gap:8px;margin-bottom:10px}.gwho b{color:var(--acc);font-size:14px}.gpro{flex:1;display:grid;place-items:center;text-align:center;min-height:60vh}.gpro .in{animation:gfade 1s ease-out}.gpro h2{font-size:13px!important;letter-spacing:.2em!important;color:var(--acc)!important;margin-bottom:18px!important}.gpro p{font-size:16px!important;line-height:2!important}
+#gwrap,#gmbody,#gtut{word-break:keep-all;overflow-wrap:anywhere;line-break:strict}.gstimg+.gpro{min-height:0}.gstimg{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin-bottom:4px;animation:gfade 1s ease-out}.gwho{display:flex;align-items:center;gap:8px;margin-bottom:10px}.gwho b{color:var(--acc);font-size:14px}.gpro{flex:1;display:grid;place-items:center;text-align:center;min-height:60vh}.gpro .in{animation:gfade 1s ease-out}.gpro h2{font-size:13px!important;letter-spacing:.2em!important;color:var(--acc)!important;margin-bottom:18px!important}.gpro p{font-size:16px!important;line-height:2!important}
 .gpro .big{font-size:64px;font-weight:800;color:#ff7a7f;margin-bottom:18px;font-variant-numeric:tabular-nums;animation:gzoom .6s cubic-bezier(.2,1.4,.4,1)}
 .gpro.mail .in{text-align:left;background:#161a23;border:1px solid var(--line);border-radius:14px;padding:18px 16px}.gpro.mail h2{letter-spacing:.04em!important}.gpro.mail p{font-size:14px!important;line-height:1.9!important}
 @keyframes gfade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -446,8 +446,18 @@ function hubBg(on,key){ const v=$("gbgv"); if(!v) return;
   if(key!==bgKey||!v.getAttribute("src")){ bgKey=key; v.dataset.key=key; bgI=Math.floor(Math.random()*list.length); v.src=`bg/${list[bgI]}.mp4`; }
   v.play().catch(()=>{}); }
 const show=cls=>{ document.body.classList.remove("gscreen","gmatch"); document.body.classList.add(cls); };
-function screen(html,fit){ show("gscreen"); hubBg(false); $("gwrap").classList.toggle("fit",!!fit); $("gwrap").innerHTML=html; $("game").scrollTop=0; }
-function modal(html){ $("gmbody").innerHTML=html; $("gmodal").classList.add("open"); }
+// 日本語の改行：文節の切れ目（句読点のあと、助詞のあと、ひらがな→漢字/カタカナの変わり目）にだけ <wbr> を入れ、CSSの keep-all で単語の途中では折り返さない
+const JP_H=/[ぁ-ゖ]/, JP_W=/[一-龯々〆ァ-ヺA-Za-z0-9０-９Ａ-Ｚａ-ｚ「『（【]/, JP_P=/[、。！？!?」』）】…]/, JP_NOB=/[、。！？!?」』）】…ーっゃゅょぁぃぅぇぉッャュョァィゥェォ]/, JP_PART=/[がのをにへとでもはや]/;
+function jpSeg(t){ let o=""; for(let i=0;i<t.length;i++){ const a=t[i], b=t[i+1]; o+=a; if(b==null||JP_NOB.test(b)) continue;
+    let br=false;
+    if (JP_P.test(a)) br=!JP_P.test(b);
+    else if (JP_H.test(a)&&JP_W.test(b)){ // ひらがなの後ろ。漢字1字+ひらがな1字（落ち・勝ち）は送りがななので切らない。助詞なら切る
+      const p=t[i-1]; br=!(p&&/[一-龯々]/.test(p)&&!JP_PART.test(a)) && !(a==="お"||a==="ご"); }
+    else if (b==="「"||b==="『") br=true;
+    if (br) o+="<wbr>"; } return o; }
+const jpWrap=html=>html.replace(/(<[^>]*>)|([^<]+)/g,(m,tag,txt)=>tag?tag:jpSeg(txt));
+function screen(html,fit){ html=jpWrap(html); show("gscreen"); hubBg(false); $("gwrap").classList.toggle("fit",!!fit); $("gwrap").innerHTML=html; $("game").scrollTop=0; }
+function modal(html){ html=jpWrap(html); $("gmbody").innerHTML=html; $("gmodal").classList.add("open"); }
 function closeModal(){ $("gmodal").classList.remove("open"); }
 
 // 地図の上の選手：キャラの絵の下に選手名を出す
