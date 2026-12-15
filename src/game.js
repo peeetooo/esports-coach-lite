@@ -41,7 +41,8 @@ const growAmt=v=>{ const x=v*GK.grow, f=Math.floor(x+1e-9); return f+(Math.rando
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
-const gsave=()=>LS(GKEY,G);
+let REEL=false; // ストーリーだけを見るモード（セーブしない）
+const gsave=()=>{ if(!REEL) LS(GKEY,G); };
 // 総合力：試合の強さに効く重みで4つの能力をまとめた値（エイム4・立ち回り2.5・スキル2・メンタル1.5）
 const rating=p=>0.4*p.aim+0.25*p.sense+0.2*p.skill+0.15*p.mental;
 // 能力は数字ではなく SS〜F の段階で見せる（10刻みで1段階、その中を −・無印・＋ の3つに分ける）
@@ -94,8 +95,9 @@ const stIgl=()=>G.players[iglIdx()];
 const stPer=(...ks)=>{ for(const k of ks){ const p=G.players.find(q=>q&&q.per===k); if(p) return p; } return G.players.find(Boolean); };
 const stRival=()=>{ const p=oppTeam(2,2).players[0]; return {name:p.name,face:p.face,col:OP_TEAMC}; };
 const PREZ="代表";
-function prologue(){
-  const tm=esc(G.team), P=[
+function prologue(){ G.phase="prologue"; gsave(); storyPages(PRO_P(),"プロローグを飛ばす",teamIntro); }
+function PRO_P(){
+  const tm=esc(G.team); return [
     {img:"pro_final",h:"ワールドファイナル 決勝",b:"相手はLAスターダスト。<br>最終マップ、スコアは 12 - 12。<br>次の1ラウンドを取ったほうが、世界一。"},
     {h:"最終ラウンド",b:"味方は全員倒れ、残っているのはあなた1人。<br>相手は2人。ボムはもう設置されている。"},
     {img:"pro_clutch",h:"",b:"1人目を倒した。<br>振り向いて、2人目に照準を合わせる。<br><br>あと1発が、届かなかった。",big:"12 - 13"},
@@ -103,16 +105,15 @@ function prologue(){
     {img:"pro_phone",h:"3年後",b:"1通のメッセージが届いた。"},
     {h:`${tm} 代表より`,b:`「はじめまして。${tm} というチームを運営している者です。<br><br>うちは国内大会でも勝てない、無名のチームです。それでも選手たちは、本気で世界を目指しています。<br><br>あの決勝を戦ったあなたに、コーチをお願いできないでしょうか。」`,mail:1,btn:"引き受ける"},
     {h:"",b:`あの舞台に、忘れ物がある。<br><br>今度はコーチとして、${tm} と世界一を取りにいく。`,btn:"チームに合流する"}];
-  G.phase="prologue"; gsave(); storyPages(P,"プロローグを飛ばす",teamIntro);
 }
 // ---- 導入：チームに合流し、代表から事情を聞いてトライアウト（選手獲得）へ ----
-function teamIntro(){
-  const tm=esc(G.team), P=[
+function teamIntro(){ G.phase="intro"; gsave(); storyPages(INTRO_P(),"トライアウトへ進む",()=>{ G.phase="draft"; gsave(); draftScreen(); }); }
+function INTRO_P(){
+  const tm=esc(G.team); return [
     {img:"intro_room",h:"チームハウス",b:`${tm} の練習部屋。<br>モニターと机が5つ並んでいるのに、<br>座っているのは代表1人だけだった。`},
     {img:"intro_prez",h:PREZ,b:"「来てくれて、本当にありがとうございます。<br><br>……正直に言います。先月、選手が全員ほかのチームに移ってしまいました。」",talk:1},
     {h:PREZ,b:"「残ったのは、この部屋と少しの資金だけです。<br><br>でも、トライアウトの募集に、世界を目指したいという選手たちが来てくれました。」",talk:1},
     {h:PREZ,b:"「ロールごとに候補が3人ずついます。<br>誰を取るかは、コーチの目で決めてください。<br><br>5人そろったら、国内大会に向けて練習開始です。」",talk:1,btn:"トライアウトを始める"}];
-  G.phase="intro"; gsave(); storyPages(P,"トライアウトへ進む",()=>{ G.phase="draft"; gsave(); draftScreen(); });
 }
 // 場面の本体。呼ぶ側は storyThen(key, 続き) で、まだ見ていない時だけ流す
 const STORY={
@@ -165,6 +166,12 @@ const STORY={
     {img:"intro_room",h:"2年目",b:"練習部屋に、新しい机が運び込まれた。<br>壁には、去年の大会のポスターが貼ってある。"},
     {who:g,b:"「去年の自分たちとは違う。今年こそ、世界一を取りましょう。」"}]; }
 };
+// ストーリーだけを順に見る（?story、または story.html）。仮のチームで流し、セーブは触らない
+const REEL_LIST=[["prologue","プロローグ",PRO_P],["intro","チームハウス",INTRO_P],["team","顔合わせ"],["debut","ジャパンカップ初戦"],["firstwin","初勝利"],["firstloss","初めての敗北"],["asia","国内突破の夜"],["asiadebut","アジア初戦"],["world","世界大会の前夜"],["final","決勝の前"],["champ","優勝"],["lose","敗退"],["year2","2年目"]];
+function storyReel(){ REEL=true; if(!G||!G.players||G.players.filter(Boolean).length<5){ newGame("トウキョウ・ライジング"); G.players=G.draft.map(c=>pick(c)); delete G.draft; } G.igl=null;
+  const play=i=>{ if(i>=REEL_LIST.length) return storyReel(); const [k,,f]=REEL_LIST[i]; const P=(f||STORY[k])().map(x=>Object.assign({},x,{btn:null})); storyPages(P,"この場面を飛ばす",()=>play(i+1)); };
+  const menu=()=>screen(`<h2 class="gcenter">ストーリー</h2><button class="gbtn pri" id="rAll">最初から全部見る</button>${REEL_LIST.map(([k,n],i)=>`<button class="gbtn sm" data-r="${i}">${n}</button>`).join("")}<p class="glog gcenter">チーム名と選手は仮のものです。</p>`,false);
+  menu(); $("rAll").onclick=()=>play(0); document.querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>{ const i=+b.dataset.r, [k,,f]=REEL_LIST[i]; storyPages((f||STORY[k])().map(x=>Object.assign({},x,{btn:null})),"一覧へ戻る",storyReel); }); }
 function storyThen(key,next){ if(!G||seenStory(key)||AUTO||!STORY[key]) return next(); storyPages(STORY[key](),"飛ばす",next,key); }
 // ---- 画面の使い方の案内：対象を光らせて、下に説明を出す。初回だけ自動で出る ----
 function tutorial(key,steps,done){
@@ -460,6 +467,7 @@ function gameBoot(){
   gameDom(); sliceChars(); G=LS(GKEY);
   if (QP.has("gdbg")) window.__dbg=code=>eval(code); // 検査用
   if (QP.has("gsim")) return gsim();
+  if (QP.has("story")||window.STORY_ONLY){ REEL=true; G=null; return storyReel(); }
   if (QP.has("gtrain")){ AUTO=true; const N=+QP.get("gtrain")||20, sum=Array(9).fill(0), turns=Array(9).fill(0), smart=QP.has("smart"); let abs=0, sps=0;
     for(let g=0;g<N;g++){ newGame("t"); G.players=G.draft.map(c=>pick(c)); delete G.draft; G.igl=null;
       for(let m=0;m<9;m++){ G.stage=Math.floor(m/3); G.mi=m%3; newBoard(); while(G.pos<BOARD_N-1){ let hi=rnd(0,3); if(smart) hi=G.hand.map((c,i)=>[c.n+(G.cond<70&&c.k==="rest"?-3:0)+(G.cond<60&&c.k==="scrim"?3:0),i]).sort((a,b)=>a[0]-b[0])[0][1]; doCard(hi,rnd(0,4)); turns[m]++; }
