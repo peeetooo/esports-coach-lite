@@ -51,7 +51,7 @@ function fundSquare(d,msg){
 }
 
 // ---- 月末の収支 ----
-function monthEnd(done,mid){ // mid＝試合の間の月末（賞金などはなし）
+function monthEnd(done,mid,quiet){ // mid＝試合の間の月末（賞金などはなし）
   const P=mid?{}:(G.pend||{}), win=!mid&&G.hist.length&&G.hist[G.hist.length-1].win, st=G.stage, mon=mid?startDate().getMonth()+1:boardDates()[BOARD_N-1].getMonth()+1;
   const inc=[["スポンサー料",sponsorAmt()]];
   if (win) inc.push(["賞金（勝利）",MK.prize[st]]);
@@ -66,7 +66,7 @@ function monthEnd(done,mid){ // mid＝試合の間の月末（賞金などはな
   const sum=L=>L.reduce((s,x)=>s+x[1],0), was=G.money, net=sum(inc)-G.mEarn-sum(out); // 案件のお金はもう入っているので残高の計算では足さない
   G.money=was+net; G.mEarn=0; if(!mid){ G.camp=false;
   win?addFame(P.next==="champ"?15:P.next==="clear"?6:2):addFame(-1); }
-  gsave(); if (AUTO) return done();
+  gsave(); if (AUTO||quiet) return done();
   const rows=(L,sg)=>L.map(([k,v])=>`<tr><td>${k}</td><td style="text-align:right;color:${sg>0?"#7be3a0":"#ff8a8a"}">${sg>0?"+":"−"}${yen(v)}</td></tr>`).join("");
   const bal=sum(inc)-sum(out);
   screen(`<div class="gtop"><b>${mon}月の収支</b><span>${G.year||1}年目</span></div>
@@ -165,14 +165,14 @@ function tryoutOffer(p,done){
 }
 
 // ---- お金のしくみの説明スライド（実際の画面の部品を見せながら）。最初に1回だけ自動で出る。投資の画面からも見られる ----
-function moneyGuide(done){
+function moneyGuide(done,short){
   const sqs=["plus","event","none","scout","cond","plus","minus","event","sp","none","match"], ds=boardDates();
   let pm=-1; const dates=ds.map(d=>{ const nm=d.getMonth()!==pm; pm=d.getMonth(); return `<span class="${nm?"m":""}">${nm?`${d.getMonth()+1}/`:""}${d.getDate()}</span>`; }).join("");
   const board=(list,mark)=>`<div class="gboard">${list.map((t,i)=>`<i class="${t}${mark===i?" now":""}" style="background:${SQ[t].c}">${SQ[t].i}</i>`).join("")}</div><div class="gdates">${dates}</div>`;
   const card=(k,n,desc,land)=>`<div class="gbtn sm gcardbtn"><u>${n}</u><b>${CARDS[k].n}</b><small>${desc}</small><em style="background:${SQ[land].c}">→ ${SQ[land].n}</em></div>`;
   const tr=(k,v)=>`<tr><td>${k}</td><td style="text-align:right;color:${v>0?"#7be3a0":"#ff8a8a"}">${v>0?"+":"−"}${yen(Math.abs(v))}</td></tr>`;
   const P=[
-    {t:"チームにお金が入りました",d:"これからはお金のやりくりもコーチの仕事です。所持金は育成画面の右上に出ています。最初の軍資金は200万円。タップすると「投資」ができます。",
+    {t:"チームのお金",d:"ここからはお金のやりくりもコーチの仕事です。所持金は育成画面の右上。最初の軍資金は200万円でした。タップすると「投資」ができます。",
       ui:`<div class="grow2 gbars"><div class="gcond hi">体調<span class="gbar"><i style="width:80%"></i></span><span>80</span></div><div class="gcond hi">雰囲気<span class="gbar"><i style="width:60%"></i></span><span>良い</span></div><span class="gmoneyb">${yen(MONEY0)}</span></div>`},
     {t:"試合は2か月に1回",d:"マスの下の数字が日付です。黄色は月のはじめ。試合までに月が1回変わり、その月末と試合のあとに、毎月の収支が出ます。",
       ui:board(sqs,-1)},
@@ -188,10 +188,24 @@ function moneyGuide(done){
       ui:`<div class="gbtn sm">成功報酬　${yen(300)}<small>ジャパンカップを突破したら入る。ダメなら0</small></div><div class="gbtn sm">前金　${yen(80)}<small>今すぐ確実にもらえる</small></div>`},
     {t:"給料とスカウト",d:"「探」のマスでは、ほかのチームのエースに給料を提示できます。高いほど年末のトライアウトに来てくれやすく、来てくれた選手には★がつきます。トライアウトでも給料を提示し、決めた額を2年間払います。",
       ui:`<div class="gbtn sm">月 ${yen(40)}<small>控えめ</small></div><div class="gbtn sm">月 ${yen(50)}<small>希望どおり</small></div><div class="gbtn sm">月 ${yen(65)}<small>思い切って多め</small></div><div style="margin-top:4px;font-size:12px">トライアウトの候補：<em style="color:#1fb5a5;font-style:normal;font-weight:800">★スカウト</em></div>`}];
+  if (short) [7,6,4,3].forEach(k=>P.splice(k,1)); // 1試合目のあとの説明は基本だけ。案件カード・赤字・スポンサー・スカウトは初めて起きた時に説明する
   let i=0; const show=()=>{ const x=P[i];
     modal(`<div class="gslide"><small class="muted">お金のしくみ ${i+1} / ${P.length}</small><h3>${x.t}</h3><div class="gslui">${x.ui}</div><p>${x.d}</p>
       <div class="grow2"><button class="gbtn sm" id="sPrev">${i?"前へ":"閉じる"}</button><button class="gbtn sm pri" id="sNext">${i===P.length-1?"わかった":"次へ"}</button></div></div>`);
     const fin=()=>{ closeModal(); (G.tut=G.tut||{}).money=1; gsave(); if(done) done(); };
     $("sPrev").onclick=()=>{ if(!i) return fin(); i--; show(); }; $("sNext").onclick=()=>{ if(i===P.length-1) return fin(); i++; show(); }; };
   show();
+}
+
+// 右上のお金を押してもらう案内（1試合目のあと）。押すまでほかは触れない
+function moneyTap(back){
+  const hl=document.querySelector(".gmoneyb"); let e=$("gtut"); if(!e){ e=document.createElement("div"); e.id="gtut"; document.body.appendChild(e); }
+  if (!hl) return; hl.classList.add("gtut-hl","gtap");
+  e.innerHTML=jpWrap(`<div class="box"><small>はじめての月末</small><b>チームのお金を見てみよう</b><p>試合が終わって、お金の出入りがありました。右上の <b style="color:#ffd36b">${yen(G.money)}</b> を押してください。</p></div>`);
+  e.classList.add("on","tap");
+  const block=ev=>{ if(e.querySelector(".box").contains(ev.target)) return; ev.preventDefault(); ev.stopPropagation();
+    if (!hl.contains(ev.target)) return;
+    document.removeEventListener("click",block,true); hl.classList.remove("gtut-hl","gtap"); e.classList.remove("on","tap","top");
+    moneyGuide(()=>investView(back),true); };
+  document.addEventListener("click",block,true);
 }
