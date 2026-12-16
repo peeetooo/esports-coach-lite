@@ -5792,6 +5792,8 @@ body.gmatch #gbot{display:flex}
 .gcardbtn b{font-size:14px}.gmul{font-style:normal;font-size:10px;font-weight:800;margin-left:5px;padding:1px 5px;border-radius:4px;background:var(--acc);color:#16130a;vertical-align:middle}.gcardbtn small{margin:0}.gcardbtn em{font-style:normal;font-size:10px;font-weight:800;padding:2px 7px;border-radius:999px;color:#fff;justify-self:start}
 .gabs{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;font-size:10px;font-weight:800}.gabs span{padding:1px 7px;border-radius:999px;background:#0b0d11;color:var(--muted)}.gabs .ab{background:#8a4be033;color:#c9a8ff}
 #gfx{position:fixed;inset:0;z-index:90;background:#080a0eee;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:20px}#gfx.on{display:flex}#gfx small{color:var(--faint);font-size:11px}
+#gfx.vid{justify-content:center;gap:12px;padding-top:calc(50vh + 6px)}#gfx.vid .fxs{height:72px}#gfx.vid .fxc u{font-size:52px}
+.fxv{position:absolute;left:0;right:0;top:0;height:50vh;overflow:hidden;background:#000}.fxv video{width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}.fxv video.on{opacity:1}.fxv:after{content:"";position:absolute;left:0;right:0;bottom:0;height:40%;background:linear-gradient(180deg,transparent,#080a0e)}
 .fxc{display:flex;align-items:center;gap:14px;animation:gzoom .45s cubic-bezier(.2,1.4,.4,1)}.fxc u{text-decoration:none;font-size:64px;font-weight:800;color:var(--acc);line-height:1}.fxc b{font-size:26px;font-weight:800}
 .fxb{width:min(440px,100%)}.fxb i.hop{animation:ghop .23s ease-out}
 .fxs{height:92px;display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0}.fxs.on{opacity:1;animation:gzoom .4s cubic-bezier(.2,1.5,.4,1)}.fxs i{width:54px;height:54px;border-radius:14px;display:grid;place-items:center;font-style:normal;font-size:28px;font-weight:800;color:#fff}.fxs b{font-size:20px}
@@ -6222,18 +6224,23 @@ function sqHelp(t,done){
   $("mOk").onclick=()=>{ closeModal(); done(); };
 }
 // カードを使った時の演出：カード名 → コマがマスを進む → 止まったマスを大きく見せる。タップで飛ばせる
+// 選んだカードに合う動画（cv/<名前>.mp4、ぼかしなし）。カードの演出中、画面の上半分で流す。1枚に複数あればランダム。読めない動画は使わない
+const CARD_VID={shoot:["screen"],tactic:["lounge"],skill:["practice"],mental:["event"],scrim:["practice","coach"],solo:["coach"],rest:["lounge","event"],stream:["screen"],ad:["event"],show:["match"]};
+const CV_BAD=new Set(), CV_MIN=4200; // 動画が流れている時は演出を最低この長さ見せる（タップで飛ばせるのは同じ）
 function cardFx(c,from,to,t,done,eff){
   eff=eff||c.n;
   let e=$("gfx"); if(!e){ e=document.createElement("div"); e.id="gfx"; document.body.appendChild(e); }
-  const timers=[], T=(f,ms)=>timers.push(setTimeout(f,ms)); let fin=false;
-  const end=()=>{ if(fin) return; fin=true; timers.forEach(clearTimeout); e.classList.remove("on"); e.onclick=null; done(); };
-  e.innerHTML=`<div class="fxc"><u>${c.n}</u><b>${CARDS[c.k].n}</b>${eff<c.n?`<i class="gmul">${eff}マスで試合の日 → 効果 ×${CARD_M[eff]}</i>`:c.n>1?`<i class="gmul">効果 ×${CARD_M[c.n]}</i>`:""}</div>
+  const timers=[], T=(f,ms)=>timers.push(setTimeout(f,ms)); let fin=false, vOk=false; const t0=Date.now();
+  const vl=(CARD_VID[c.k]||[]).filter(n=>!CV_BAD.has(n)), vn=vl.length?pick(vl):null;
+  const end=()=>{ if(fin) return; fin=true; timers.forEach(clearTimeout); e.classList.remove("on","vid"); e.onclick=null; const v=$("gfxv"); if(v){ v.pause(); v.removeAttribute("src"); v.load(); } done(); };
+  e.innerHTML=`${vn?`<div class="fxv"><video id="gfxv" muted playsinline webkit-playsinline autoplay loop preload="auto" aria-hidden="true" src="cv/${vn}.mp4"></video></div>`:""}<div class="fxc"><u>${c.n}</u><b>${CARDS[c.k].n}</b>${eff<c.n?`<i class="gmul">${eff}マスで試合の日 → 効果 ×${CARD_M[eff]}</i>`:c.n>1?`<i class="gmul">効果 ×${CARD_M[c.n]}</i>`:""}</div>
     <div class="gboard fxb">${G.board.map((x,i)=>`<i class="${i<=from?"past":""} ${x}" data-q="${i}" style="background:${SQ[x].c}">${SQ[x].i}</i>`).join("")}</div>${datesRow()}
     <div class="fxs" id="gfxs"></div><small>タップで飛ばす</small>`;
-  e.classList.add("on"); e.onclick=end; sfx("tap");
+  e.classList.add("on"); e.classList.toggle("vid",!!vn); e.onclick=end; sfx("tap");
+  const v=$("gfxv"); if(v){ v.muted=true; v.onplaying=()=>{ vOk=true; v.classList.add("on"); }; v.onerror=()=>{ CV_BAD.add(vn); e.classList.remove("vid"); v.parentNode.remove(); }; v.play().catch(()=>{}); }
   const sq=i=>e.querySelector(`[data-q="${i}"]`); let at=from;
   const hop=()=>{ if(at>=0&&sq(at)){ sq(at).classList.remove("now"); sq(at).classList.add("past"); } at++; const q=sq(at); if(q){ q.classList.add("now","hop"); sfx("hop"); }
-    if (at<to) T(hop,230); else T(()=>{ const b=$("gfxs"); b.innerHTML=`<i style="background:${SQ[t].c};${t==="match"?"color:#111":""}">${SQ[t].i||"・"}</i><b style="color:${t==="match"||t==="none"?"#fff":SQ[t].c}">${t==="none"?"何も起きなかった":t==="match"?"試合の日！":SQ[t].n+"のマス"}</b>`; b.classList.add("on"); sfx(t==="minus"?"bad":t==="none"?"tap":t==="sp"||t==="match"?"big":"up"); T(end,t==="none"?650:1000); },330); };
+    if (at<to) T(hop,230); else T(()=>{ const b=$("gfxs"); b.innerHTML=`<i style="background:${SQ[t].c};${t==="match"?"color:#111":""}">${SQ[t].i||"・"}</i><b style="color:${t==="match"||t==="none"?"#fff":SQ[t].c}">${t==="none"?"何も起きなかった":t==="match"?"試合の日！":SQ[t].n+"のマス"}</b>`; b.classList.add("on"); sfx(t==="minus"?"bad":t==="none"?"tap":t==="sp"||t==="match"?"big":"up"); const w=t==="none"?650:1000; T(end,vOk?Math.max(w,CV_MIN-(Date.now()-t0)):w); },330); };
   T(hop,650);
 }
 function spSquare(d,msg){
