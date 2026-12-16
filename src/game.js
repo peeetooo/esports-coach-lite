@@ -187,10 +187,9 @@ function tutorial(key,steps,done){
 }
 const TUT_HUB=[{t:"ここは育成の画面です",d:"試合と試合の間に、カードで選手を鍛えます。順番に見ていきましょう。"},
   {sel:".gtop",t:"チームと総合力",d:"右のアルファベットがチームの総合力です。F から SS まであり、A+ のように ＋ と − が付きます。丸は今の大会の勝ち負けです。"},
-  {sel:".gmoneyb",t:"チームのお金",d:"試合は2か月に1回です。毎月末に、その月の収支（給料・スポンサー料・賞金）が出ます。赤字になると練習の伸びが半分になります。タップすると投資（デバイス、ゲーミングハウス、ブートキャンプ）ができます。"},
   {sel:".gbars",t:"体調と雰囲気",d:"体調は練習で減り、休養で戻ります。70を下回ると試合で動きが鈍ります。雰囲気は勝敗や出来事で変わり、良いと試合で粘り強くなります。"},
-  {sel:".gbd",t:"試合までの道のり",d:"右端の「試」に着くと試合です。↑は成長、♪はリフレッシュ、！はトラブル、？は出来事、★は特訓（特殊能力を覚える）のマスです。探はスカウト、¥は資金調達（赤字の時に増える）です。"},
-  {sel:".ghand",t:"カードを1枚選ぶ",d:"選んだ練習をして、大きい数字の分だけ進みます。数字が大きいほど効果（↑の数）も大きく、小さいほど試合までの回数が増えます。下の色は止まるマスです。配信や広告撮影などの案件カードは、練習の代わりにお金と人気を稼ぎます。"},
+  {sel:".gbd",t:"試合までの道のり",d:"右端の「試」に着くと試合です。↑は成長、♪はリフレッシュ、！はトラブル、？は出来事、★は特訓（特殊能力を覚える）のマスです。"},
+  {sel:".ghand",t:"カードを1枚選ぶ",d:"選んだ練習をして、大きい数字の分だけ進みます。数字が大きいほど効果（↑の数）も大きく、小さいほど試合までの回数が増えます。下の色は止まるマスです。"},
   {sel:".gtiles",t:"選手",d:"5人の能力の段階です。★はIGL。選手をタップすると、詳しい能力、性格、特殊能力が見られ、IGLも変えられます。"}];
 const TUT_MATCH=[{t:"ここは試合の画面です",d:"試合は自動で進みます。コーチは見守り、要所で指示を出します。"},
   {sel:"#ghud",t:"スコア",d:"13ラウンド先取です。12ラウンドで攻めと守りが入れ替わります。"},
@@ -393,6 +392,7 @@ body.gmatch #gbot{display:flex}
 .gmoney td{font-size:13px}.gmoney .gsum td{border-top:1px solid #333a48;font-weight:800}.ginv{display:flex;flex-direction:column;gap:4px}.ginv small{color:var(--muted);font-size:12px}.ginv button{margin-top:4px}.gbtn[disabled]{opacity:.4}
 .gdates{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin-top:3px}.gdates span{text-align:center;font-size:9px;color:var(--muted);line-height:1.1;white-space:nowrap}.gdates span.m{color:#ffd36b;font-weight:800}
 .gslui{background:#0b0f16;border:1px solid #2a3140;border-radius:10px;padding:8px;margin:8px 0;pointer-events:none}.gslui .gbtn{margin:4px 0}.gslui .ginv{margin:4px 0}.gslui .gboard{margin-top:2px}
+#gtut.tap{pointer-events:none}#gtut.tap .box{pointer-events:auto}.gtut-hl.gtap{z-index:98!important;animation:gnow 1.1s ease-in-out infinite}
 .gfoot{display:flex;justify-content:center;gap:18px}.gfoot button{background:none;border:none;color:var(--muted);font-size:12px;padding:2px 8px;min-height:0;height:auto;line-height:1.3}.fit .gfoot{margin-bottom:-4px}
 .gdet{display:grid;gap:6px}.gdet>div{display:grid;grid-template-columns:70px 34px 1fr;align-items:center;gap:8px;font-size:13px}.gdet .gr{font-size:16px}
 .gvs .pw .gr{font-size:30px}.gcand u .gr{font-size:24px}.gcand .gst .gr{font-size:14px}
@@ -576,7 +576,7 @@ const AB_COL=["","#7cc8ff","#f5c14b"], AB_MARK=["","◆","✦"];
 const abCount=p=>(p.ab||[]).length+(p.sp||[]).length;
 let AUTO=false; // 検査用：選択肢を自動で選び、画面を描かない
 const wpick=w=>{ let x=Math.random()*w.reduce((a,e)=>a+e[1],0); for(const e of w){ x-=e[1]; if(x<=0) return e[0]; } return w[0][0]; };
-const drawCard=()=>({k:wpick(CARD_W.concat(JOB_W.map(([k,w])=>[k,w*(G&&G.money<0?3:1)]))),n:rnd(1,4)});
+const drawCard=()=>({k:wpick(CARD_W.concat(JOB_W.map(([k,w])=>[k,w*(G&&G.money<0?3:1)*(AUTO||(G&&G.tut&&G.tut.money)?1:0)]))),n:rnd(1,4)}); // 案件カードはお金の説明のあとから
 function newBoard(atEnd){ G.board=Array.from({length:BOARD_N},(_,i)=>i===BOARD_N-1?"match":wpick(SQ_W)); if(!G.board.includes("sp")&&Math.random()<0.5) G.board[rnd(2,BOARD_N-2)]="sp"; if(G.money!=null) moneyBoard();
   G.pos=atEnd?BOARD_N-1:-1; G.midPaid=!!atEnd; G.hand=(G.hand&&G.hand.length===4)?G.hand:[0,1,2,3].map(drawCard); }
 const formOf=p=>clamp(p.form||0,-2,2);
@@ -708,7 +708,7 @@ const bindTiles=back=>document.querySelectorAll(".gtile").forEach(b=>b.onclick=(
 const upTxt=(v,n)=>{ const x=v*CARD_M[n]; return x<1.5?"↑":x<3?"↑↑":x<5?"↑↑↑":"↑↑↑↑"; };
 function hub(delta,msg){
   G.phase="hub"; moneyInit(); if(!G.board) newBoard();
-  if (!G.midPaid&&G.pos>=midIdx()){ G.midPaid=true; gsave(); return monthEnd(()=>hub(delta,msg),true); } // 試合の間の月末
+  if (!G.midPaid&&G.pos>=midIdx()){ G.midPaid=true; gsave(); return monthEnd(()=>hub(delta,msg),true,!(G.tut&&G.tut.money)); } // 試合の間の月末（お金の説明の前は画面を出さない）
   gsave(); if(AUTO) return;
   if (G.sq){ const k=G.sq; return storyThen(k,()=>{ G.sq=null; gsave(); hub(delta,msg); }); } // 試合のあとなどに予約したストーリーを先に流す
   const st=STAGES[G.stage], op=oppTeam(G.stage,G.mi), end=G.pos>=BOARD_N-1;
@@ -728,7 +728,10 @@ function hub(delta,msg){
   $("gSnd").onclick=()=>{ G.mute=!G.mute; gsave(); $("gSnd").textContent="音："+(G.mute?"OFF":"ON"); sfx("up"); };
   $("gInv").onclick=$("gInv2").onclick=()=>investView(()=>hub(delta,msg));
   $("gTitle").onclick=titleScreen; $("gHelp").onclick=()=>tutorial("hub",TUT_HUB); bindTiles(()=>hub(delta,msg)); document.querySelectorAll("[data-bj]").forEach(b=>b.onclick=()=>benchDetail(+b.dataset.bj,()=>hub(delta,msg)));
-  const ups=rankUps(), tut=()=>{ if (!(G.tut&&G.tut.hub)&&!end) tutorial("hub",TUT_HUB,()=>moneyGuide()); else if (!(G.tut&&G.tut.money)) moneyGuide(); };
+  const ups=rankUps(), tut=()=>{ const T=G.tut||{}; // 説明は、そのことが初めて起きた時に出す
+    if (!T.hub&&!end) return tutorial("hub",TUT_HUB);
+    if (!T.money&&G.hist.length) return moneyTap(()=>hub(delta,msg)); // 1試合目のあと：右上のお金を押してもらって資金の説明
+    const ji=end?-1:G.hand.findIndex(c=>CARDS[c.k].job); if (!T.job&&ji>=0) tutorial("job",[{sel:`[data-card="${ji}"]`,t:"案件カードが来ました",d:"配信・広告撮影・イベント出演のカードです。練習はできませんが、お金と人気が入ります。練習か、お金か。チームの財布と相談して選びましょう。"}]); };
   const abs=()=>abChain(any=>{ if(any) hub(delta,msg); else tut(); });
   if (ups.length) rankFx(ups,abs); else abs();
   if (end) $("gGo").onclick=preMatch; else document.querySelectorAll("[data-card]").forEach(b=>b.onclick=()=>playCard(+b.dataset.card));
