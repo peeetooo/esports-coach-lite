@@ -1,8 +1,8 @@
 // ===== 資金：試合は2か月に1回。毎月末に収支を出す（試合の間に1回、試合のあとに1回） =====
 // 単位は万円。支出は選手の給料（＋ゲーミングハウスの家賃、ブートキャンプ代）。収入はスポンサー料（人気で増える）、賞金、案件
-// 赤字（所持金がマイナス）の間は練習の伸びが半分になり、ボードに資金調達のマスが増える。年末までマイナスだと給料の高い選手が1人離れる
+// 赤字（所持金がマイナス）の間は練習の伸びが3分の1になり、ボードに資金調達のマスが増える。月末に借金の利息、雰囲気と人気も落ちる。年末までマイナスだと給料の高い選手が1人（借金が大きいと2人）離れる
 const MONEY0=200, FAME0=10;
-const MK={sponsor0:80, sponsorFame:2, prize:[30,70,150], clear:[100,250], champ:1000, rent:80, houseInit:50, camp:150, devCost:[100,250,500], devK:0.1, campK:1.8, campCond:1.3, redK:0.5};
+const MK={sponsor0:80, sponsorFame:2, prize:[30,70,150], clear:[100,250], champ:1000, rent:80, houseInit:50, camp:150, devCost:[100,250,500], devK:0.1, campK:1.8, campCond:1.3, redK:0.33, interest:0.1, interestMin:10, redMood:-8, redFame:-2, bigDebt:-300};
 // 選手が欲しがる給料（月、万円）：総合40で20万円、10上がるごとに約2倍
 const wantOf=p=>Math.max(15,Math.round(20*Math.pow(1.06,rating(p)-40)/5)*5);
 const salOf=p=>p.sal??(p.sal=wantOf(p));
@@ -63,8 +63,9 @@ function monthEnd(done,mid,quiet){ // mid＝試合の間の月末（賞金など
   const out=[["選手の給料",salTotal()]];
   if (G.house) out.push(["ゲーミングハウス家賃",MK.rent]);
   if (G.camp) out.push(["ブートキャンプ",MK.camp]);
+  if (G.money<0) out.push(["借金の利息",Math.max(MK.interestMin,Math.round(-G.money*MK.interest))]);
   const sum=L=>L.reduce((s,x)=>s+x[1],0), was=G.money, net=sum(inc)-G.mEarn-sum(out); // 案件のお金はもう入っているので残高の計算では足さない
-  G.money=was+net; G.mEarn=0; if(!mid){ G.camp=false;
+  G.money=was+net; G.mEarn=0; if (G.money<0){ addMood(MK.redMood); addFame(MK.redFame); } if(!mid){ G.camp=false;
   win?addFame(P.next==="champ"?15:P.next==="clear"?6:2):addFame(-1); }
   gsave(); if (AUTO||quiet) return done();
   const rows=(L,sg)=>L.map(([k,v])=>`<tr><td>${k}</td><td style="text-align:right;color:${sg>0?"#7be3a0":"#ff8a8a"}">${sg>0?"+":"−"}${yen(v)}</td></tr>`).join("");
@@ -73,7 +74,7 @@ function monthEnd(done,mid,quiet){ // mid＝試合の間の月末（賞金など
     <div class="gcard"><table class="gres gmoney">${rows(inc,1)}${rows(out,-1)}
       <tr class="gsum"><td>今月の収支</td><td style="text-align:right">${bal>=0?"+":""}${yenHtml(bal)}</td></tr>
       <tr class="gsum"><td>所持金</td><td style="text-align:right">${yenHtml(G.money)}</td></tr></table></div>
-    <div class="gcard glog">${G.money<0?`<b style="color:#ff6b6b">赤字です。</b>プラスに戻るまで練習の伸びが半分になり、資金調達のマスが増えます。年末までに戻せないと、給料が払えず選手が1人チームを離れます。`
+    <div class="gcard glog">${G.money<0?`<b style="color:#ff6b6b">赤字です。</b>プラスに戻るまで練習の伸びが3分の1になり、毎月の利息がかかり、チームの雰囲気と人気も下がり続けます。年末までに戻せないと、給料が払えず選手がチームを離れます（借金が大きいと2人）。`
       :bal<0?"今月は赤字でしたが、まだ貯金があります。案件カードで稼ぐのも手です。":"今月は黒字です。余ったお金は「投資」でデバイスやゲーミングハウスに使えます。"}<br>チームの人気：<b>${FAME_JA(fameOf())}</b>（来月のスポンサー料 ${yen(sponsorAmt())}）</div>
     <div style="flex:1"></div><button class="gbtn pri" id="gNext">${mid?"育成にもどる":"次へ"}</button>`);
   if (G.money<0) sfx("bad"); else if (bal>0) sfx("up");
@@ -83,10 +84,10 @@ function monthEnd(done,mid,quiet){ // mid＝試合の間の月末（賞金など
 function yearEndMoney(){
   if (!isRed()) return null;
   const all=roster(); if (all.length<=1) return null;
-  const p=all.slice().sort((a,b)=>salOf(b)-salOf(a))[0];
-  const i=G.players.indexOf(p); if(i>=0) G.players[i]=null; else G.bench.splice(G.bench.indexOf(p),1);
-  const h=G.house; G.money=0; G.house=false; gsave();
-  return `給料が払えず、<b>${esc(p.name)}</b>（月${yen(salOf(p))}）がチームを離れました。借金はスポンサーに頭を下げて整理しました${h?"。ゲーミングハウスも引き払いました":""}。`;
+  const n=G.money<=MK.bigDebt&&all.length>2?2:1, gone=all.slice().sort((a,b)=>salOf(b)-salOf(a)).slice(0,n);
+  for (const p of gone){ const i=G.players.indexOf(p); if(i>=0) G.players[i]=null; else G.bench.splice(G.bench.indexOf(p),1); }
+  const h=G.house; G.money=0; G.house=false; G.dev=Math.max(0,(G.dev||0)-1); addFame(-10); gsave();
+  return `給料が払えず、${gone.map(p=>`<b>${esc(p.name)}</b>（月${yen(salOf(p))}）`).join("と")}がチームを離れました。借金はデバイスを売り、スポンサーに頭を下げて整理しました${h?"。ゲーミングハウスも引き払いました":""}。チームの評判も落ちています。`;
 }
 
 // ---- 投資：デバイス、ゲーミングハウス、ブートキャンプ ----
@@ -180,7 +181,7 @@ function moneyGuide(done,short){
       ui:`<table class="gres gmoney">${tr("スポンサー料",100)}${tr("賞金（勝利）",30)}${tr("選手の給料",-85)}<tr class="gsum"><td>所持金</td><td style="text-align:right">${yenHtml(245)}</td></tr></table>`},
     {t:"案件カードで稼ぐ",d:"手札に配信・広告撮影・イベント出演のカードが来ることがあります。練習はできませんが、お金と人気が入ります。練習か、お金か。毎回の選択です。",
       ui:`<div class="grow2 ghand">${card("ad",3,jobDesc({k:"ad",n:3}),"plus")}${card("shoot",3,`全員のエイム ${upTxt(1,3)}<br>体調 ↓↓`,"event")}</div>`},
-    {t:"赤字になると",d:"所持金がマイナスの間は、練習の伸びが半分になり、¥の資金調達マスが増えます。年末まで赤字のままだと、給料が払えず選手が1人チームを離れます。",
+    {t:"赤字になると",d:"所持金がマイナスの間は、練習の伸びが3分の1になり、¥の資金調達マスが増えます。月末には借金の利息がかかり、チームの雰囲気と人気も下がります。年末まで赤字のままだと、給料が払えず選手がチームを離れます（借金が大きいと2人）。",
       ui:`<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><span class="gmoneyb red">${yen(-120)}</span></div>${board(["fund","event","fund","minus","fund","plus","fund","event","none","fund","match"],-1)}`},
     {t:"黒字なら投資",d:"デバイスは一度買えばずっと練習が伸びやすく。ゲーミングハウスは家賃がかかるけれど体調が戻りやすく。ハウスがあればブートキャンプで2か月一気に鍛えられます。",
       ui:`<div class="ginv"><b>デバイス強化 Lv0 → 1</b><small>練習の伸び +10%</small></div><div class="ginv"><b>ゲーミングハウス</b><small>家賃 月${yen(MK.rent)}・回復が増える</small></div><div class="ginv"><b>ブートキャンプ</b><small>練習 ×${MK.campK}・月${yen(MK.camp)}</small></div>`},
