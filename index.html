@@ -6228,7 +6228,7 @@ function sqHelp(t,done){
 // カードを使った時の演出：カード名 → コマがマスを進む → 止まったマスを大きく見せる。タップで飛ばせる
 // 選んだカードに合う動画（cv/<名前>.mp4、ぼかしなし）。カードの演出中、画面の上半分で流す。1枚に複数あればランダム。読めない動画は使わない
 const CARD_VID={shoot:["screen"],tactic:["lounge"],skill:["practice"],mental:["event"],scrim:["practice","coach"],solo:["coach"],rest:["lounge","event"],stream:["screen"],ad:["event"],show:["match"]};
-const CV_BAD=new Set(), CV_MIN=4200; // 動画が流れている時は演出を最低この長さ見せる（タップで飛ばせるのは同じ）
+const CV_BAD=new Set(), CV_MIN=7500; // 動画が流れている時は演出を最低この長さ見せる（タップで飛ばせるのは同じ）
 function cardFx(c,from,to,t,done,eff){
   eff=eff||c.n;
   let e=$("gfx"); if(!e){ e=document.createElement("div"); e.id="gfx"; document.body.appendChild(e); }
