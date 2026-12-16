@@ -5464,13 +5464,13 @@ const STAGES=[
 const KO_ROUND=["準々決勝","準決勝","決勝"];
 const QP=new URLSearchParams(location.search);
 // 能力値が撃ち合いに効く強さ。grow＝自チームの能力の伸び（1で元のまま。上がった量にかけ、端数は確率で切り上げ）、abP＝段階に届いた時に普通能力を覚える確率、spWake＝SSに届いた時に特殊能力に目覚める確率（?gk= で検査用に変えられる）
-const GK=Object.assign({aimE:0.0257,formVar:0.12,condLo:0.75,grow:0.35,abP:0.25,spWake:0.2},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
+const GK=Object.assign({aimE:0.0257,formVar:0.12,condLo:0.6,condFull:80,grow:0.35,abP:0.25,spWake:0.2},Object.fromEntries((QP.get("gk")||"").split(",").filter(Boolean).map(x=>{const [k,v]=x.split(":"); return [k,+v];})));
 
 let G=null;   // セーブされる進行状況
 let GM=null;  // 進行中の試合（セーブしない）
-let TIRED=false; // 体調40未満で練習すると伸びが半分
+let TIRED=0; // 体調50未満で練習すると伸びが半分、25未満だとほとんど伸びない
 let PRAC=1; // 練習の伸びの倍率（デバイス、ブートキャンプ、赤字。money.js の pracK）
-const growAmt=v=>{ const x=v*GK.grow*(TIRED?0.5:1)*PRAC, f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
+const growAmt=v=>{ const x=v*GK.grow*(TIRED===2?0.2:TIRED?0.5:1)*PRAC, f=Math.floor(x+1e-9); return f+(Math.random()<x-f-1e-9?1:0); };
 const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const pick=a=>a[Math.floor(Math.random()*a.length)];
@@ -5618,7 +5618,7 @@ function tutorial(key,steps,done){
 }
 const TUT_HUB=[{t:"ここは育成の画面です",d:"試合と試合の間に、カードで選手を鍛えます。順番に見ていきましょう。"},
   {sel:".gtop",t:"チームと総合力",d:"右のアルファベットがチームの総合力です。F から SS まであり、A+ のように ＋ と − が付きます。丸は今の大会の勝ち負けです。"},
-  {sel:".gbars",t:"体調と雰囲気",d:"体調は練習で減り、休養で戻ります。70を下回ると試合で動きが鈍ります。雰囲気は勝敗や出来事で変わり、良いと試合で粘り強くなります。"},
+  {sel:".gbars",t:"体調と雰囲気",d:"体調は練習で減り、休養で戻ります。80を下回ると試合で動きが鈍り、50未満だと練習の伸びが半分、25未満ではケガをすることもあります。雰囲気は勝敗や出来事で変わり、良いと試合で粘り強くなります。"},
   {sel:".gbd",t:"試合までの道のり",d:"右端の「試」に着くと試合です。↑は成長、♪はリフレッシュ、！はトラブル、？は出来事、★は特訓（特殊能力を覚える）のマスです。"},
   {sel:".ghand",t:"カードを1枚選ぶ",d:"選んだ練習をして、大きい数字の分だけ進みます。数字が大きいほど効果（↑の数）も大きく、小さいほど試合までの回数が増えます。下の色は止まるマスです。"},
   {sel:".gtiles",t:"選手",d:"5人の能力の段階です。★はIGL。選手をタップすると、詳しい能力、性格、特殊能力が見られ、IGLも変えられます。"}];
@@ -5652,7 +5652,7 @@ function gameTrait(p,r,b,f){
   const T=p.team==="atk"?r.mt.atk:(r.mt.atk==="X"?"Y":"X"), O=T==="X"?"Y":"X", st=GM.st[T][p.ag]; if(!st) return null;
   const oppSkill=Object.values(GM.st[O]).reduce((s,x)=>s+x.skill,0)/5;
   const L=k=>abLv(st,k), n=r.mt.n, atk=p.team==="atk";
-  const cond=T===GM.me?GM.cond+GM.my.players.reduce((a,x)=>a+[0,3,8][abLv(x,"mood")],0):75, cm=GK.condLo+(1-GK.condLo)*Math.min(1,cond/70);
+  const cond=T===GM.me?GM.cond+GM.my.players.reduce((a,x)=>a+[0,3,8][abLv(x,"mood")],0):75, cm=GK.condLo+(1-GK.condLo)*Math.min(1,cond/GK.condFull);
   const abK=(1+0.025*clamp(st.form||0,-2,2))*(atk?[1,1.025,1.07][L("entry")]:[1,1.025,1.07][L("anchor")])*(n>=10?[1,1.025,1.07][L("late")]:1)*(n===1||n===13?[1,1.05,1.12][L("pistol")]:1); // 調子と特殊能力
   const moodK=T===GM.me?((GM.mood??50)-50)/50:0, mEff=clamp(st.mental+10*moodK,1,99); // 雰囲気：良いとメンタルが底上げされ、撃ち合いも少し良くなる
   let form=1-GK.formVar*(1-mEff/100)*h01(f+"form");
@@ -5969,7 +5969,7 @@ function titleScreen(){
 }
 
 // ---- 拠点（育成）----
-const condCls=c=>c<40?"lo":c<70?"mid":"hi";
+const condCls=c=>c<50?"lo":c<80?"mid":"hi";
 // ---- 育成ボード：手札のカードを1枚選ぶと、その練習をして数字の分だけマスを進む。止まったマスで何かが起きる。右端まで行くと試合 ----
 const BOARD_N=11;
 const SQ={none:{n:"何もなし",c:"#3a4254",i:""},plus:{n:"成長",c:"#2a7de1",i:"↑"},cond:{n:"リフレッシュ",c:"#27a35a",i:"♪"},minus:{n:"トラブル",c:"#d43b46",i:"！"},event:{n:"出来事",c:"#d9a520",i:"？"},sp:{n:"特訓",c:"#8a4be0",i:"★"},match:{n:"試合",c:"#f2f2f2",i:"試"},fund:{n:"資金調達",c:"#c9852b",i:"¥"},scout:{n:"スカウト",c:"#1fb5a5",i:"探"}};
@@ -6189,16 +6189,17 @@ function playCard(hi){
 const soloStat=p=>STATS.map(x=>x[0]).sort((a,b)=>p[b]-p[a])[0];
 function doCard(hi,idx){
   const c0=G.hand[hi], c={...c0,n:stepsOf(c0)}, C=CARDS[c.k], d=[], from=G.pos; let msg="";
-  TIRED=c.k!=="rest"&&!C.job&&G.cond<40; PRAC=pracK();
+  TIRED=c.k!=="rest"&&!C.job?(G.cond<25?2:G.cond<50?1:0):0; const hurt=TIRED===2&&Math.random()<0.35; PRAC=pracK();
   if (C.job) msg=doJob(c);
   else if (C.s){ G.players.forEach((p,i)=>addStat(d,i,C.s,amtRoll(C.v,c.n))); for(const q of G.bench||[]) q[C.s]=clamp(q[C.s]+growAmt(amtRoll(C.v,c.n)),1,99); msg=`${C.n}をしました。`; }
   else if (c.k==="scrim"){ G.players.forEach((p,i)=>{ for(const [k] of STATS) addStat(d,i,k,amtRoll(1,c.n)); }); for(const q of G.bench||[]) for(const [k] of STATS) q[k]=clamp(q[k]+growAmt(1),1,99); msg="練習試合で実戦経験を積みました。全員かなり疲れています。"; }
   else if (c.k==="solo"){ addStat(d,idx,soloStat(G.players[idx]),amtRoll(4,c.n)); addForm(idx,1); msg=`<b>${nm(idx)}</b> が個人特訓に打ち込みました。`; }
   else { G.players.forEach((p,i)=>{ if(formOf(p)<0) addForm(i,1); }); addMood(3); msg="しっかり休んでリフレッシュしました。"; }
-  if (TIRED) msg+="<br>疲れがたまっていて身が入らず、伸びは半分でした。"; if (isRed()&&!C.job&&c.k!=="rest") msg+="<br>赤字で練習環境が苦しく、伸びは半分でした。"; TIRED=false; PRAC=1;
+  if (TIRED===2) msg+="<br>ヘトヘトで練習になりません。ほとんど伸びませんでした。"; else if (TIRED) msg+="<br>疲れがたまっていて身が入らず、伸びは半分でした。";
+  if (hurt){ const j=rnd(0,4), [k,ja]=pick(STATS); addStat(d,j,k,-3); addForm(j,-2); addMood(-4); msg+=`<br><b style="color:#ff6b6b">無理がたたって</b> <b>${nm(j)}</b> が体を痛めました。${ja}が下がり、絶不調です。`; } if (isRed()&&!C.job&&c.k!=="rest") msg+="<br>赤字で練習環境が苦しく、伸びは3分の1でした。"; TIRED=0; PRAC=1;
   addMood(Math.sign(moodBase()-moodOf())*2); // 雰囲気は相性で決まる値へ少しずつ戻る
   addCond(condCost(c));
-  if (G.cond<50) G.players.forEach((p,i)=>{ if(Math.random()<(G.cond<30?0.35:0.2)) addForm(i,-1); }); // 疲れがたまると調子を崩しやすい
+  if (G.cond<50) G.players.forEach((p,i)=>{ if(Math.random()<(G.cond<30?0.5:0.3)) addForm(i,-1); }); if (G.cond<30) addMood(-3); // 疲れがたまると調子を崩しやすい
   G.hand[hi]=drawCard(); G.pos=Math.min(BOARD_N-1,G.pos+c.n);
   const t=G.board[G.pos], i=rnd(0,4);
   if (t==="plus"){ const [k,ja]=pick(STATS); G.players.forEach((p,j)=>addStat(d,j,k,1)); addForm(i,1); msg+=`<br><b style="color:${SQ.plus.c}">成長のマス</b>：手ごたえのある1日でした。全員の${ja}が上がり、<b>${nm(i)}</b> は調子を上げました。`; }
@@ -6624,9 +6625,9 @@ function gsim(){
 
 // ===== 資金：試合は2か月に1回。毎月末に収支を出す（試合の間に1回、試合のあとに1回） =====
 // 単位は万円。支出は選手の給料（＋ゲーミングハウスの家賃、ブートキャンプ代）。収入はスポンサー料（人気で増える）、賞金、案件
-// 赤字（所持金がマイナス）の間は練習の伸びが半分になり、ボードに資金調達のマスが増える。年末までマイナスだと給料の高い選手が1人離れる
+// 赤字（所持金がマイナス）の間は練習の伸びが3分の1になり、ボードに資金調達のマスが増える。月末に借金の利息、雰囲気と人気も落ちる。年末までマイナスだと給料の高い選手が1人（借金が大きいと2人）離れる
 const MONEY0=200, FAME0=10;
-const MK={sponsor0:80, sponsorFame:2, prize:[30,70,150], clear:[100,250], champ:1000, rent:80, houseInit:50, camp:150, devCost:[100,250,500], devK:0.1, campK:1.8, campCond:1.3, redK:0.5};
+const MK={sponsor0:80, sponsorFame:2, prize:[30,70,150], clear:[100,250], champ:1000, rent:80, houseInit:50, camp:150, devCost:[100,250,500], devK:0.1, campK:1.8, campCond:1.3, redK:0.33, interest:0.1, interestMin:10, redMood:-8, redFame:-2, bigDebt:-300};
 // 選手が欲しがる給料（月、万円）：総合40で20万円、10上がるごとに約2倍
 const wantOf=p=>Math.max(15,Math.round(20*Math.pow(1.06,rating(p)-40)/5)*5);
 const salOf=p=>p.sal??(p.sal=wantOf(p));
@@ -6687,8 +6688,9 @@ function monthEnd(done,mid,quiet){ // mid＝試合の間の月末（賞金など
   const out=[["選手の給料",salTotal()]];
   if (G.house) out.push(["ゲーミングハウス家賃",MK.rent]);
   if (G.camp) out.push(["ブートキャンプ",MK.camp]);
+  if (G.money<0) out.push(["借金の利息",Math.max(MK.interestMin,Math.round(-G.money*MK.interest))]);
   const sum=L=>L.reduce((s,x)=>s+x[1],0), was=G.money, net=sum(inc)-G.mEarn-sum(out); // 案件のお金はもう入っているので残高の計算では足さない
-  G.money=was+net; G.mEarn=0; if(!mid){ G.camp=false;
+  G.money=was+net; G.mEarn=0; if (G.money<0){ addMood(MK.redMood); addFame(MK.redFame); } if(!mid){ G.camp=false;
   win?addFame(P.next==="champ"?15:P.next==="clear"?6:2):addFame(-1); }
   gsave(); if (AUTO||quiet) return done();
   const rows=(L,sg)=>L.map(([k,v])=>`<tr><td>${k}</td><td style="text-align:right;color:${sg>0?"#7be3a0":"#ff8a8a"}">${sg>0?"+":"−"}${yen(v)}</td></tr>`).join("");
@@ -6697,7 +6699,7 @@ function monthEnd(done,mid,quiet){ // mid＝試合の間の月末（賞金など
     <div class="gcard"><table class="gres gmoney">${rows(inc,1)}${rows(out,-1)}
       <tr class="gsum"><td>今月の収支</td><td style="text-align:right">${bal>=0?"+":""}${yenHtml(bal)}</td></tr>
       <tr class="gsum"><td>所持金</td><td style="text-align:right">${yenHtml(G.money)}</td></tr></table></div>
-    <div class="gcard glog">${G.money<0?`<b style="color:#ff6b6b">赤字です。</b>プラスに戻るまで練習の伸びが半分になり、資金調達のマスが増えます。年末までに戻せないと、給料が払えず選手が1人チームを離れます。`
+    <div class="gcard glog">${G.money<0?`<b style="color:#ff6b6b">赤字です。</b>プラスに戻るまで練習の伸びが3分の1になり、毎月の利息がかかり、チームの雰囲気と人気も下がり続けます。年末までに戻せないと、給料が払えず選手がチームを離れます（借金が大きいと2人）。`
       :bal<0?"今月は赤字でしたが、まだ貯金があります。案件カードで稼ぐのも手です。":"今月は黒字です。余ったお金は「投資」でデバイスやゲーミングハウスに使えます。"}<br>チームの人気：<b>${FAME_JA(fameOf())}</b>（来月のスポンサー料 ${yen(sponsorAmt())}）</div>
     <div style="flex:1"></div><button class="gbtn pri" id="gNext">${mid?"育成にもどる":"次へ"}</button>`);
   if (G.money<0) sfx("bad"); else if (bal>0) sfx("up");
@@ -6707,10 +6709,10 @@ function monthEnd(done,mid,quiet){ // mid＝試合の間の月末（賞金など
 function yearEndMoney(){
   if (!isRed()) return null;
   const all=roster(); if (all.length<=1) return null;
-  const p=all.slice().sort((a,b)=>salOf(b)-salOf(a))[0];
-  const i=G.players.indexOf(p); if(i>=0) G.players[i]=null; else G.bench.splice(G.bench.indexOf(p),1);
-  const h=G.house; G.money=0; G.house=false; gsave();
-  return `給料が払えず、<b>${esc(p.name)}</b>（月${yen(salOf(p))}）がチームを離れました。借金はスポンサーに頭を下げて整理しました${h?"。ゲーミングハウスも引き払いました":""}。`;
+  const n=G.money<=MK.bigDebt&&all.length>2?2:1, gone=all.slice().sort((a,b)=>salOf(b)-salOf(a)).slice(0,n);
+  for (const p of gone){ const i=G.players.indexOf(p); if(i>=0) G.players[i]=null; else G.bench.splice(G.bench.indexOf(p),1); }
+  const h=G.house; G.money=0; G.house=false; G.dev=Math.max(0,(G.dev||0)-1); addFame(-10); gsave();
+  return `給料が払えず、${gone.map(p=>`<b>${esc(p.name)}</b>（月${yen(salOf(p))}）`).join("と")}がチームを離れました。借金はデバイスを売り、スポンサーに頭を下げて整理しました${h?"。ゲーミングハウスも引き払いました":""}。チームの評判も落ちています。`;
 }
 
 // ---- 投資：デバイス、ゲーミングハウス、ブートキャンプ ----
@@ -6804,7 +6806,7 @@ function moneyGuide(done,short){
       ui:`<table class="gres gmoney">${tr("スポンサー料",100)}${tr("賞金（勝利）",30)}${tr("選手の給料",-85)}<tr class="gsum"><td>所持金</td><td style="text-align:right">${yenHtml(245)}</td></tr></table>`},
     {t:"案件カードで稼ぐ",d:"手札に配信・広告撮影・イベント出演のカードが来ることがあります。練習はできませんが、お金と人気が入ります。練習か、お金か。毎回の選択です。",
       ui:`<div class="grow2 ghand">${card("ad",3,jobDesc({k:"ad",n:3}),"plus")}${card("shoot",3,`全員のエイム ${upTxt(1,3)}<br>体調 ↓↓`,"event")}</div>`},
-    {t:"赤字になると",d:"所持金がマイナスの間は、練習の伸びが半分になり、¥の資金調達マスが増えます。年末まで赤字のままだと、給料が払えず選手が1人チームを離れます。",
+    {t:"赤字になると",d:"所持金がマイナスの間は、練習の伸びが3分の1になり、¥の資金調達マスが増えます。月末には借金の利息がかかり、チームの雰囲気と人気も下がります。年末まで赤字のままだと、給料が払えず選手がチームを離れます（借金が大きいと2人）。",
       ui:`<div style="display:flex;justify-content:flex-end;margin-bottom:6px"><span class="gmoneyb red">${yen(-120)}</span></div>${board(["fund","event","fund","minus","fund","plus","fund","event","none","fund","match"],-1)}`},
     {t:"黒字なら投資",d:"デバイスは一度買えばずっと練習が伸びやすく。ゲーミングハウスは家賃がかかるけれど体調が戻りやすく。ハウスがあればブートキャンプで2か月一気に鍛えられます。",
       ui:`<div class="ginv"><b>デバイス強化 Lv0 → 1</b><small>練習の伸び +10%</small></div><div class="ginv"><b>ゲーミングハウス</b><small>家賃 月${yen(MK.rent)}・回復が増える</small></div><div class="ginv"><b>ブートキャンプ</b><small>練習 ×${MK.campK}・月${yen(MK.camp)}</small></div>`},
